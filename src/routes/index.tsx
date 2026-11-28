@@ -162,7 +162,7 @@ function App() {
         )}
         <main>
           {(adding || !batch) && group.id !== 'more' && (
-            <NewBatch first={!batch} onDone={id => { setAdding(false); navigate({ search: { b: id, tab: 'home' } }) }} onCancel={() => setAdding(false)} />
+            <NewBatch first={!batch} batches={d.batches} onDone={id => { setAdding(false); navigate({ search: { b: id, tab: 'home' } }) }} onCancel={() => setAdding(false)} />
           )}
           {(batch || d.batches.length > 0) && group.subs.length > 1 && (
             <div className="seg" role="tablist">
@@ -204,11 +204,17 @@ function Login() {
   )
 }
 
-function BatchFields({ b }: { b?: Batch }) {
+// Next name in order: finds the highest number at the end of existing batch names and adds one (Batch 1, Batch 2, ...)
+function nextBatchName(batches: Batch[]) {
+  const top = batches.reduce((m, x) => Math.max(m, Number(x.name.match(/(\d+)\s*$/)?.[1] ?? 0)), 0)
+  return `${tr('Batch')} ${Math.max(top, batches.length) + 1}`
+}
+
+function BatchFields({ b, defaultName }: { b?: Batch; defaultName?: string }) {
   return (
     <>
       <div className="grid">
-        <label>{tr('Batch name')}<input name="name" defaultValue={b?.name ?? 'Batch 1'} /></label>
+        <label>{tr('Batch name')}<input name="name" defaultValue={b?.name ?? defaultName ?? 'Batch 1'} /></label>
         <label>{tr('Date chicks arrived')}<input name="date" type="date" defaultValue={b?.date ?? today()} required /></label>
         <label>{tr('Number of chicks')}<input name="chicks" type="number" inputMode="numeric" min="1" defaultValue={b?.chicks} required /></label>
         <label>{tr('Price per chick')}<input name="price" type="number" inputMode="decimal" min="0" step="any" defaultValue={b?.price} /></label>
@@ -224,7 +230,7 @@ const batchData = (f: FormData) => ({
   phases: Number(f.get('phases')), bag_kg: Number(f.get('bag')),
 })
 
-function NewBatch({ first, onDone, onCancel }: { first: boolean; onDone: (id: string) => void; onCancel: () => void }) {
+function NewBatch({ first, batches, onDone, onCancel }: { first: boolean; batches: Batch[]; onDone: (id: string) => void; onCancel: () => void }) {
   const { run, err, busy } = useAction()
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -234,7 +240,7 @@ function NewBatch({ first, onDone, onCancel }: { first: boolean; onDone: (id: st
   return (
     <form className="card" onSubmit={submit}>
       <h2 style={{ marginBottom: 12 }}>{tr(first ? 'Add your first batch' : 'New batch')}</h2>
-      <BatchFields />
+      <BatchFields defaultName={nextBatchName(batches)} />
       {err && <p className="err">{tr(err)}</p>}
       <div className="grid" style={{ marginBottom: 0 }}>
         <button type="button" className="btn" onClick={onCancel}>{tr('Cancel')}</button>
