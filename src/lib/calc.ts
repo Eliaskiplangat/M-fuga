@@ -1,10 +1,15 @@
 export type Batch = { id: string; name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number }
 export type Entry = { id: string; batch_id: string; kind: string; date: string; label: string; qty: number; amount: number; note: string; by: string; pending?: boolean }
-export type Field = { k: 'date' | 'label' | 'qty' | 'amount' | 'note'; l: string; t: 'date' | 'number' | 'text' | 'phase' | 'cat' | 'vacc' }
+export type Field = { k: 'date' | 'label' | 'qty' | 'amount' | 'note'; l: string; t: 'date' | 'number' | 'text' | 'phase' | 'cat' | 'vacc' | 'sold' }
 
-export const KINDS = ['feed', 'mort', 'weight', 'vacc', 'med', 'cost', 'sale'] as const
+export const KINDS = ['feed', 'mort', 'weight', 'vacc', 'med', 'cost', 'slaughter', 'sale'] as const
 export const phasesOf = (b: Batch) => (b.phases === 3 ? ['Starter', 'Grower', 'Finisher'] : ['Starter', 'Finisher'])
-export const CATS = ['Water', 'Electricity', 'Labour', 'Litter / bedding', 'Fuel / transport', 'Heating (charcoal/gas)', 'Rent / other']
+export const CATS = ['Water', 'Electricity', 'Labour', 'Litter / bedding', 'Fuel / transport', 'Heating (charcoal/gas)', 'Slaughter / processing', 'Rent / other']
+
+// Sales are either dressed birds sold from the butchery, or live birds sold straight from the farm.
+// Older entries with no label count as live sales.
+export const SOLD_AS = ['Dressed (from butchery)', 'Live']
+export const isDressed = (e: Entry) => e.label.startsWith('Dressed')
 
 // Common broiler vaccination programme. Always confirm the schedule with your vet or local vaccine supplier.
 export const VACC = [
@@ -43,16 +48,24 @@ export const SEC: Record<string, { t: string; req: 'label' | 'qty' | 'amount'; f
     { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Category', t: 'cat' },
     { k: 'amount', l: 'Amount', t: 'number' }, { k: 'note', l: 'Note', t: 'text' }],
     row: e => [e.label, e.note, money(e.amount)] },
+  slaughter: { t: 'Butchery', req: 'qty', f: [
+    { k: 'date', l: 'Date slaughtered', t: 'date' }, { k: 'qty', l: 'Birds slaughtered', t: 'number' },
+    { k: 'note', l: 'Butchery / note', t: 'text' }],
+    row: e => [`${e.qty} slaughtered`, e.note, ''] },
   sale: { t: 'Sales', req: 'amount', f: [
-    { k: 'date', l: 'Date', t: 'date' }, { k: 'qty', l: 'Birds sold', t: 'number' },
-    { k: 'amount', l: 'Total received', t: 'number' }, { k: 'note', l: 'Buyer / note', t: 'text' }],
-    row: e => [`${e.qty} birds`, e.note, money(e.amount)] },
+    { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Sold as', t: 'sold' },
+    { k: 'qty', l: 'Birds sold', t: 'number' }, { k: 'amount', l: 'Money received', t: 'number' },
+    { k: 'note', l: 'Buyer / note', t: 'text' }],
+    row: e => [`${e.qty} birds, ${isDressed(e) ? 'dressed' : 'live'}`, e.note, money(e.amount)] },
 }
 
 export function stats(b: Batch, es: Entry[]) {
   const of = (k: string) => es.filter(e => e.kind === k)
   const sum = (a: Entry[], f: (e: Entry) => number) => a.reduce((t, e) => t + f(e), 0)
-  const dead = sum(of('mort'), e => e.qty), sold = sum(of('sale'), e => e.qty)
+  const dead = sum(of('mort'), e => e.qty), slaughtered = sum(of('slaughter'), e => e.qty)
+  const sales = of('sale')
+  const dressedSold = sum(sales.filter(isDressed), e => e.qty), liveSold = sum(sales.filter(e => !isDressed(e)), e => e.qty)
+  const sold = dressedSold + liveSold
   const bags = sum(of('feed'), e => e.qty), feedC = sum(of('feed'), e => e.qty * e.amount), chickC = b.chicks * b.price
   const medC = sum(of('med'), e => e.amount) + sum(of('vacc'), e => e.amount), othC = sum(of('cost'), e => e.amount)
   const tot = chickC + feedC + medC + othC, rev = sum(of('sale'), e => e.amount), surv = b.chicks - dead
@@ -60,9 +73,9 @@ export function stats(b: Batch, es: Entry[]) {
   const w = [...of('weight')].sort((p, q) => q.date.localeCompare(p.date))[0]
   const feedKg = bags * (b.bag_kg || 50)
   const gain = w ? w.qty * surv - 0.04 * b.chicks : 0
-  return { dead, sold, bags, feedKg, feedC, chickC, medC, othC, tot, rev, avgW: w?.qty ?? 0,
+  return { dead, sold, slaughtered, dressedSold, liveSold, atButchery: slaughtered - dressedSold, bags, feedKg, feedC, chickC, medC, othC, tot, rev, avgW: w?.qty ?? 0,
     fcr: gain > 0 && feedKg > 0 ? feedKg / gain : 0,
-    alive: surv - sold, mp: b.chicks ? (dead / b.chicks) * 100 : 0, profit: rev - tot, cpb: surv > 0 ? tot / surv : 0 }
+    alive: surv - slaughtered - liveSold, avgBird: sold > 0 ? rev / sold : 0, mp: b.chicks ? (dead / b.chicks) * 100 : 0, profit: rev - tot, cpb: surv > 0 ? tot / surv : 0 }
 }
 
 export type Reminder = { name: string; day: number; diff: number; status: 'overdue' | 'today' | 'soon' }

@@ -13,7 +13,7 @@ Built with [TanStack Start](https://tanstack.com/start) (React and server functi
 - **Vaccination reminders:** a standard schedule with due and overdue alerts on the home screen, one-tap "Mark given", and optional phone alerts.
 - **Medication:** medicines and vaccines with their cost.
 - **Other costs:** water, electricity, labour, bedding, fuel, heating and more.
-- **Sales:** birds sold and money received.
+- **Butchery tally:** record birds slaughtered and taken to the butchery, then record sales over the following days. The tally shows birds slaughtered, birds sold, birds still at the butchery and the total money received. Sales can be marked dressed (from the butchery) or live.
 - **Dashboard:** age in days, birds alive, mortality %, total cost, revenue, profit or loss, cost per surviving bird, and a cost breakdown.
 - **Export:** download a batch as an Excel workbook or a PDF report.
 - **Several users:** everyone signs in with their own name and a shared farm access code. Each entry records who added it.

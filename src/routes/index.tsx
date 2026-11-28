@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me } from '../api'
-import { CATS, GUIDE, SEC, VACC, ageDays, money, phasesOf, reminders, stats, type Batch, type Entry } from '../lib/calc'
+import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, reminders, stats, type Batch, type Entry } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
 import { isOffline, parsePending, pendingRaw, readCache, removePending, saveCache, saveEntry, subscribe, syncPending, type NewEntry } from '../lib/offline'
 
@@ -10,7 +10,7 @@ const GROUPS: { id: string; label: string; subs: [string, string][] }[] = [
   { id: 'feed', label: 'Feed', subs: [['feed', 'Feed']] },
   { id: 'flock', label: 'Flock', subs: [['mort', 'Deaths'], ['weight', 'Weight']] },
   { id: 'health', label: 'Health', subs: [['vacc', 'Vaccines'], ['med', 'Medicines']] },
-  { id: 'money', label: 'Money', subs: [['cost', 'Costs'], ['sale', 'Sales']] },
+  { id: 'money', label: 'Money', subs: [['slaughter', 'Butchery'], ['sale', 'Sales'], ['cost', 'Costs']] },
   { id: 'more', label: 'More', subs: [] },
 ]
 const ICONS: Record<string, string[]> = {
@@ -263,13 +263,15 @@ function Home({ b, es }: { b: Batch; es: Entry[] }) {
     <div className="bar"><span>{l}</span><div className="track"><i style={{ width: `${s.tot ? (v / s.tot) * 100 : 0}%` }} /></div><b>{money(v)}</b></div>
   )
   const cells: [string, string, string, string?][] = [
-    ['Birds alive', String(s.alive), `of ${b.chicks} chicks`],
+    ['On the farm', String(s.alive), `of ${b.chicks} chicks`],
+    ['At butchery', String(s.atButchery), `${s.slaughtered} slaughtered`],
     ['Deaths', `${s.dead}`, `${s.mp.toFixed(1)}% of chicks`],
     ['Average weight', s.avgW ? `${s.avgW.toFixed(2)} kg` : 'none yet', 'from latest weighing'],
     ['Feed conversion', s.fcr ? s.fcr.toFixed(2) : 'none yet', 'feed per kg gained, lower is better'],
     ['Feed used', `${s.bags} bags`, `${Math.round(s.feedKg)} kg`],
     ['Total cost', money(s.tot), `${money(s.cpb)} per bird`],
     ['Money in', money(s.rev), `${s.sold} birds sold`],
+    ['Average per bird', s.avgBird ? money(s.avgBird) : 'none yet', 'money in / birds sold'],
     [s.profit >= 0 ? 'Profit' : 'Loss', money(Math.abs(s.profit)), 'sales minus costs', s.profit >= 0 ? 'pos' : 'neg'],
   ]
   return (
@@ -318,6 +320,22 @@ function WeightChart({ b, es }: { b: Batch; es: Entry[] }) {
   )
 }
 
+function Tally({ b, es }: { b: Batch; es: Entry[] }) {
+  const s = stats(b, es)
+  const pct = s.slaughtered ? Math.min(100, (s.dressedSold / s.slaughtered) * 100) : 0
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 10 }}>Butchery tally</h2>
+      <div className="stats" style={{ marginBottom: 10 }}>
+        {([['Slaughtered', String(s.slaughtered)], ['Sold so far', String(s.sold)], ['Still at butchery', String(s.atButchery)], ['Money received', money(s.rev)]] as [string, string][])
+          .map(([l, v]) => <div className="st" key={l}><small>{l}</small><b>{v}</b></div>)}
+      </div>
+      <div className="track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+      <small>{s.dressedSold} of {s.slaughtered} slaughtered birds sold{s.avgBird ? `, average ${money(s.avgBird)} per bird` : ''}</small>
+    </div>
+  )
+}
+
 function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
   const c = SEC[kind]
   const { run, err, busy } = useAction()
@@ -330,6 +348,13 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
     const d: Record<string, string | number> = { batch_id: b.id, kind }
     for (const x of c.f) d[x.k] = x.t === 'number' ? Number(f.get(x.k)) : String(f.get(x.k) ?? '')
     if (!d[c.req] || !d.date) return toast(`Please fill in: ${c.f.find(x => x.k === c.req)!.l}`)
+    const t = stats(b, es), n = Number(d.qty) || 0
+    if (kind === 'slaughter' && n > t.alive) return toast(`Only ${t.alive} birds are left on the farm.`)
+    if (kind === 'sale') {
+      const dressed = String(d.label).startsWith('Dressed')
+      if (dressed && n > t.atButchery) return toast(`Only ${t.atButchery} birds are at the butchery. Record the slaughter first.`)
+      if (!dressed && n > t.alive) return toast(`Only ${t.alive} live birds are left on the farm.`)
+    }
     run(async () => {
       const r = await saveEntry(d as NewEntry)
       form.reset(); setOpen(false); toast(r === 'saved' ? 'Saved' : QUEUED)
@@ -343,6 +368,7 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
   return (
     <>
       {kind === 'weight' && <WeightChart b={b} es={es} />}
+      {(kind === 'slaughter' || kind === 'sale') && <Tally b={b} es={es} />}
       {kind === 'vacc' && (
         <div className="card"><h2 style={{ marginBottom: 4 }}>Vaccination schedule</h2>
           <p className="mut">A common broiler programme. Confirm the doses and dates with your vet or vaccine supplier.</p>
@@ -358,8 +384,8 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
             <div className="grid">
               {c.f.map(x => (
                 <label key={x.k}>{x.l}
-                  {x.t === 'phase' || x.t === 'cat' || x.t === 'vacc'
-                    ? <select name={x.k}>{(x.t === 'phase' ? phasesOf(b) : x.t === 'cat' ? CATS : VACC.map(v => v.name)).map(o => <option key={o}>{o}</option>)}</select>
+                  {x.t === 'phase' || x.t === 'cat' || x.t === 'vacc' || x.t === 'sold'
+                    ? <select name={x.k}>{(x.t === 'phase' ? phasesOf(b) : x.t === 'cat' ? CATS : x.t === 'sold' ? SOLD_AS : VACC.map(v => v.name)).map(o => <option key={o}>{o}</option>)}</select>
                     : <input name={x.k} type={x.t} defaultValue={x.t === 'date' ? today() : ''} inputMode={x.t === 'number' ? 'decimal' : undefined} step={x.t === 'number' ? 'any' : undefined} min={x.t === 'number' ? 0 : undefined} />}
                 </label>
               ))}

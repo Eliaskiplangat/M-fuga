@@ -8,7 +8,7 @@ const summary = (b: Batch, es: Entry[]) => {
   return [
     ['Batch', b.name], ['Arrival date', b.date], ['Age (days)', ageDays(b)], ['Chicks in', b.chicks],
     ['Price per chick', b.price], ['Feeding programme', `${b.phases}-phase`], ['Total deaths', s.dead],
-    ['Mortality %', s.mp.toFixed(1)], ['Birds sold', s.sold], ['Feed bags used', s.bags], ['Bag size (kg)', b.bag_kg || 50],
+    ['Mortality %', s.mp.toFixed(1)], ['Birds slaughtered', s.slaughtered], ['Birds sold from butchery', s.dressedSold], ['Birds sold live', s.liveSold], ['Still at butchery', s.atButchery], ['Average money per bird sold', Math.round(s.avgBird)], ['Feed bags used', s.bags], ['Bag size (kg)', b.bag_kg || 50],
     ['Chick cost', s.chickC], ['Feed cost', s.feedC], ['Medicine and vaccine cost', s.medC], ['Other costs', s.othC],
     ['Total cost', s.tot], ['Revenue', s.rev], ['Profit / loss', s.profit], ['Cost per surviving bird', Math.round(s.cpb)], ['Latest average weight (kg)', s.avgW || 'none'], ['Feed conversion ratio', s.fcr ? s.fcr.toFixed(2) : 'needs weight and feed data'],
   ] as [string, string | number][]
