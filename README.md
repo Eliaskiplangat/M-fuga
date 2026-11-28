@@ -8,14 +8,18 @@ Built with [TanStack Start](https://tanstack.com/start) (React and server functi
 
 - **Batches:** arrival date, number of chicks, price per chick, and a two-phase or three-phase feeding programme.
 - **Feed:** bags used, feed type (starter, grower, finisher) and price per bag.
-- **Mortality:** daily deaths with a cause or note. Warns when mortality passes 5%.
+- **Deaths:** daily deaths with a cause or note. Warns when deaths pass 5% of chicks.
+- **Weight and feed conversion:** weekly average weights, a growth chart against a typical guide, and feed conversion ratio (FCR) worked out from feed bags and weight gained.
+- **Vaccination reminders:** a standard schedule with due and overdue alerts on the home screen, one-tap "Mark given", and optional phone alerts.
 - **Medication:** medicines and vaccines with their cost.
 - **Other costs:** water, electricity, labour, bedding, fuel, heating and more.
 - **Sales:** birds sold and money received.
 - **Dashboard:** age in days, birds alive, mortality %, total cost, revenue, profit or loss, cost per surviving bird, and a cost breakdown.
 - **Export:** download a batch as an Excel workbook or a PDF report.
 - **Several users:** everyone signs in with their own name and a shared farm access code. Each entry records who added it.
-- **Phone friendly:** installs to the home screen and works on small screens.
+- **Works offline:** the app opens without signal, shows your last loaded data, and saves new entries on the phone to upload when you reconnect.
+- **Phone and desktop:** bottom navigation on phones, a sidebar on larger screens, and light and dark themes.
+- **Android app:** wrap the live site with Capacitor (see `docs/ANDROID.md`).
 
 ## Tech stack
 
@@ -25,6 +29,7 @@ Built with [TanStack Start](https://tanstack.com/start) (React and server functi
 | Build tool | Vite |
 | Database | libSQL / SQLite (local file in development, Turso in production) |
 | Hosting | Netlify (`@netlify/vite-plugin-tanstack-start`) |
+| Offline | Service worker (`public/sw.js`) plus a local queue of unsent entries |
 | Exports | `xlsx` and `jspdf` with `jspdf-autotable` |
 
 ## Getting started
@@ -89,7 +94,10 @@ src/
   lib/
     calc.ts              Record types, cost and mortality calculations
     export.ts            Excel and PDF export
-public/                  Web manifest and app icons
+    offline.ts           Offline cache and queue of entries waiting to upload
+public/                  Web manifest, app icons and service worker (sw.js)
+docs/ANDROID.md          Building the Android app with Capacitor
+capacitor.config.ts      Capacitor settings
 netlify.toml             Netlify build settings
 ```
 
@@ -99,15 +107,20 @@ netlify.toml             Netlify build settings
 - Keep `SESSION_SECRET` and `TURSO_TOKEN` private. If either leaks, generate a new one and update Netlify.
 - Back up your records regularly by exporting to Excel.
 
+## Offline use: what works and what doesn't
+
+- **Works offline:** opening the app, viewing the last data you loaded, adding entries and marking vaccinations given.
+- **Needs a connection:** signing in, creating or deleting batches, deleting saved entries, and downloading exports the first time.
+- Entries made offline show a "Waiting to upload" tag and upload automatically when the phone is online and the app is open.
+- Vaccination alerts appear when the app is opened. Alerts that arrive while the app is closed would need a push service.
+
 ## Ideas for later
 
-- Weight tracking and feed conversion ratio
-- Vaccination reminders
-- Offline use
 - Separate owner and worker accounts
 - Charts comparing batches
-- A native Android app using Capacitor
+- Push notifications while the app is closed
+- Editing entries instead of delete and re-add
 
 ## License
 
-Private project. Add a license file if you decide to share the code.# broiler-farm
+Private project. Add a license file if you decide to share the code.

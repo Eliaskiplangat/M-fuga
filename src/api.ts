@@ -37,14 +37,14 @@ export const getBatch = createServerFn({ method: 'GET' })
   })
 
 export const createBatch = createServerFn({ method: 'POST' })
-  .validator((d: { name: string; date: string; chicks: number; price: number; phases: number }) => d)
+  .validator((d: { name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number }) => d)
   .handler(async ({ data }) => {
     requireUser()
     if (!(data.chicks > 0)) throw new Error('Enter the number of chicks.')
     const id = uid()
     await (await db()).execute({
-      sql: 'INSERT INTO batches VALUES(?,?,?,?,?,?)',
-      args: [id, data.name || 'Batch', data.date, data.chicks, data.price || 0, data.phases === 2 ? 2 : 3],
+      sql: 'INSERT INTO batches(id,name,date,chicks,price,phases,bag_kg) VALUES(?,?,?,?,?,?,?)',
+      args: [id, data.name || 'Batch', data.date, data.chicks, data.price || 0, data.phases === 2 ? 2 : 3, data.bag_kg > 0 ? data.bag_kg : 50],
     })
     return id
   })
