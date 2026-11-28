@@ -1,12 +1,15 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me } from '../api'
-import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, reminders, stats, type Batch, type Entry } from '../lib/calc'
+import { compareData, createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me, updateBatch, updateEntry } from '../api'
+import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, stats, type Batch, type Entry, type Field } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
-import { isOffline, parsePending, pendingRaw, readCache, removePending, saveCache, saveEntry, subscribe, syncPending, type NewEntry } from '../lib/offline'
+import { getLang, initLang, setLang, tr } from '../lib/i18n'
+import { useLang } from '../lib/useLang'
+import { isOffline, parsePending, pendingRaw, readCache, removePending, saveCache, saveEntry, subscribe, syncPending, updatePending, type NewEntry } from '../lib/offline'
+import { disablePush, enablePush, pushSupported, refreshPush } from '../lib/push'
 
 const GROUPS: { id: string; label: string; subs: [string, string][] }[] = [
-  { id: 'home', label: 'Home', subs: [] },
+  { id: 'home', label: 'Home', subs: [['home', 'This batch'], ['compare', 'Compare']] },
   { id: 'feed', label: 'Feed', subs: [['feed', 'Feed']] },
   { id: 'flock', label: 'Flock', subs: [['mort', 'Deaths'], ['weight', 'Weight']] },
   { id: 'health', label: 'Health', subs: [['vacc', 'Vaccines'], ['med', 'Medicines']] },
@@ -21,6 +24,7 @@ const ICONS: Record<string, string[]> = {
   money: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v10', 'M9.5 10c0-1.1 1.1-1.8 2.5-1.8s2.5.7 2.5 1.8-1.1 1.5-2.5 1.9-2.5.8-2.5 1.9 1.1 1.8 2.5 1.8 2.5-.7 2.5-1.8'],
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
 }
+const COLORS = ['var(--g)', 'var(--a)', '#5B7C99', '#8A5A83', '#7A8B3C', '#B0645A', '#4B8F8C', '#8C7A5B']
 const today = () => new Date().toISOString().slice(0, 10)
 const toast = (m: string) => window.dispatchEvent(new CustomEvent('toast', { detail: m }))
 const QUEUED = 'Saved on this phone. It will upload when you are back online.'
@@ -89,6 +93,15 @@ function Toast() {
   }, [])
   return m ? <div className="toast" role="status">{m}</div> : null
 }
+function LangToggle() {
+  const lang = useLang()
+  return (
+    <div className="seg" style={{ marginBottom: 0 }} role="group" aria-label="Language">
+      <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
+      <button className={lang === 'sw' ? 'on' : ''} onClick={() => setLang('sw')}>Kiswahili</button>
+    </div>
+  )
+}
 
 function App() {
   const d = Route.useLoaderData()
@@ -96,14 +109,18 @@ function App() {
   const navigate = Route.useNavigate()
   const router = useRouter()
   const online = useOnline()
+  useLang()
   const praw = useSyncExternalStore(subscribe, pendingRaw, () => '[]')
   const [adding, setAdding] = useState(false)
 
+  useEffect(() => { initLang() }, [])
   useEffect(() => {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
   }, [])
   useEffect(() => {
-    const go = () => syncPending().then(n => { if (n) { toast(`Uploaded ${n} saved ${n === 1 ? 'entry' : 'entries'}`); router.invalidate() } })
+    const go = () => syncPending().then(n => {
+      if (n) { toast(tr(n === 1 ? 'Uploaded {n} saved entry' : 'Uploaded {n} saved entries', { n })); router.invalidate() }
+    })
     go(); addEventListener('online', go)
     return () => removeEventListener('online', go)
   }, [router])
@@ -125,37 +142,38 @@ function App() {
         <div className="brand">Broiler Farm</div>
         {GROUPS.map(g => (
           <button key={g.id} className={g.id === group.id ? 'on' : ''} onClick={() => go(g.id)} aria-current={g.id === group.id ? 'page' : undefined}>
-            <Icon n={g.id} /><span>{g.label}</span>
+            <Icon n={g.id} /><span>{tr(g.label)}</span>
           </button>
         ))}
       </nav>
       <div>
         <header className="top">
-          <select aria-label="Choose batch" value={batch?.id ?? ''} onChange={e => navigate({ search: p => ({ ...p, b: e.target.value }) })}>
-            {d.batches.length === 0 && <option value="">No batch yet</option>}
+          <select aria-label={tr('Choose batch')} value={batch?.id ?? ''} onChange={e => navigate({ search: p => ({ ...p, b: e.target.value }) })}>
+            {d.batches.length === 0 && <option value="">{tr('No batch yet')}</option>}
             {d.batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <button className="btn sm" onClick={() => setAdding(true)}>+ Batch</button>
+          <button className="btn sm" onClick={() => setAdding(true)}>{tr('+ Batch')}</button>
         </header>
         {(!online || d.offline) && (
           <div className="banner" role="status">
-            You are offline. New entries are saved on this phone and uploaded when you reconnect.
-            {pend.length > 0 && ` Waiting to upload: ${pend.length}.`}
+            {tr('You are offline. New entries are saved on this phone and uploaded when you reconnect.')}
+            {pend.length > 0 && ' ' + tr('Waiting to upload: {n}.', { n: pend.length })}
           </div>
         )}
         <main>
           {(adding || !batch) && group.id !== 'more' && (
             <NewBatch first={!batch} onDone={id => { setAdding(false); navigate({ search: { b: id, tab: 'home' } }) }} onCancel={() => setAdding(false)} />
           )}
-          {batch && group.id === 'home' && <Home b={batch} es={entries} />}
-          {batch && group.subs.length > 1 && (
+          {(batch || d.batches.length > 0) && group.subs.length > 1 && (
             <div className="seg" role="tablist">
               {group.subs.map(([k, l]) => (
-                <button key={k} role="tab" aria-selected={k === kind} className={k === kind ? 'on' : ''} onClick={() => navigate({ search: p => ({ ...p, sub: k }) })}>{l}</button>
+                <button key={k} role="tab" aria-selected={k === kind} className={k === kind ? 'on' : ''} onClick={() => navigate({ search: p => ({ ...p, sub: k }) })}>{tr(l)}</button>
               ))}
             </div>
           )}
-          {batch && kind && <Section key={kind + batch.id} b={batch} es={entries} kind={kind} />}
+          {batch && group.id === 'home' && kind === 'home' && <Home b={batch} es={entries} />}
+          {group.id === 'home' && kind === 'compare' && d.batches.length > 0 && <Compare count={d.batches.length} />}
+          {batch && kind && SEC[kind] && <Section key={kind + batch.id} b={batch} es={entries} kind={kind} />}
           {group.id === 'more' && <More user={user} b={batch} es={entries} />}
         </main>
       </div>
@@ -166,6 +184,8 @@ function App() {
 
 function Login() {
   const { run, err, busy } = useAction()
+  useLang()
+  useEffect(() => { initLang() }, [])
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -173,56 +193,103 @@ function Login() {
   }
   return (
     <div className="login"><form className="card" onSubmit={submit}>
+      <div className="langbar"><LangToggle /></div>
       <h1>Broiler Farm</h1>
-      <p className="mut">Sign in with your name and the farm access code.</p>
-      <label>Your name<input name="name" required autoComplete="name" /></label>
-      <label style={{ marginTop: 10 }}>Access code<input name="code" type="password" required /></label>
-      {err && <p className="err" style={{ marginTop: 10 }}>{err}</p>}
-      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy}>Sign in</button>
+      <p className="mut">{tr('Sign in with your name and the farm access code.')}</p>
+      <label>{tr('Your name')}<input name="name" required autoComplete="name" /></label>
+      <label style={{ marginTop: 10 }}>{tr('Access code')}<input name="code" type="password" required /></label>
+      {err && <p className="err" style={{ marginTop: 10 }}>{tr(err)}</p>}
+      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy}>{tr('Sign in')}</button>
     </form></div>
   )
 }
+
+function BatchFields({ b }: { b?: Batch }) {
+  return (
+    <>
+      <div className="grid">
+        <label>{tr('Batch name')}<input name="name" defaultValue={b?.name ?? 'Batch 1'} /></label>
+        <label>{tr('Date chicks arrived')}<input name="date" type="date" defaultValue={b?.date ?? today()} required /></label>
+        <label>{tr('Number of chicks')}<input name="chicks" type="number" inputMode="numeric" min="1" defaultValue={b?.chicks} required /></label>
+        <label>{tr('Price per chick')}<input name="price" type="number" inputMode="decimal" min="0" step="any" defaultValue={b?.price} /></label>
+        <label>{tr('Feeding programme')}
+          <select name="phases" defaultValue={b?.phases ?? 3}><option value="3">{tr('Three-phase')}</option><option value="2">{tr('Two-phase')}</option></select></label>
+        <label>{tr('Feed bag size (kg)')}<input name="bag" type="number" inputMode="decimal" min="1" step="any" defaultValue={b?.bag_kg ?? 50} /></label>
+      </div>
+    </>
+  )
+}
+const batchData = (f: FormData) => ({
+  name: String(f.get('name')), date: String(f.get('date')), chicks: Number(f.get('chicks')), price: Number(f.get('price')),
+  phases: Number(f.get('phases')), bag_kg: Number(f.get('bag')),
+})
 
 function NewBatch({ first, onDone, onCancel }: { first: boolean; onDone: (id: string) => void; onCancel: () => void }) {
   const { run, err, busy } = useAction()
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    run(async () => {
-      const id = await createBatch({ data: {
-        name: String(f.get('name')), date: String(f.get('date')), chicks: Number(f.get('chicks')), price: Number(f.get('price')),
-        phases: Number(f.get('phases')), bag_kg: Number(f.get('bag')) } })
-      toast('Batch created'); onDone(id)
-    })
+    run(async () => { const id = await createBatch({ data: batchData(f) }); toast(tr('Batch created')); onDone(id) })
   }
   return (
     <form className="card" onSubmit={submit}>
-      <h2 style={{ marginBottom: 12 }}>{first ? 'Add your first batch' : 'New batch'}</h2>
-      <div className="grid">
-        <label>Batch name<input name="name" defaultValue="Batch 1" /></label>
-        <label>Date chicks arrived<input name="date" type="date" defaultValue={today()} required /></label>
-        <label>Number of chicks<input name="chicks" type="number" inputMode="numeric" min="1" required /></label>
-        <label>Price per chick<input name="price" type="number" inputMode="decimal" min="0" step="any" /></label>
-        <label>Feeding programme
-          <select name="phases"><option value="3">Three-phase</option><option value="2">Two-phase</option></select></label>
-        <label>Feed bag size (kg)<input name="bag" type="number" inputMode="decimal" min="1" step="any" defaultValue="50" /></label>
-      </div>
-      {err && <p className="err">{err}</p>}
+      <h2 style={{ marginBottom: 12 }}>{tr(first ? 'Add your first batch' : 'New batch')}</h2>
+      <BatchFields />
+      {err && <p className="err">{tr(err)}</p>}
       <div className="grid" style={{ marginBottom: 0 }}>
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={busy}>Save batch</button>
+        <button type="button" className="btn" onClick={onCancel}>{tr('Cancel')}</button>
+        <button className="btn primary" disabled={busy}>{tr('Save batch')}</button>
       </div>
     </form>
   )
 }
 
+function EditBatch({ b }: { b: Batch }) {
+  const { run, err, busy } = useAction()
+  const [open, setOpen] = useState(false)
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    run(async () => { await updateBatch({ data: { id: b.id, ...batchData(f) } }); toast(tr('Batch updated')); setOpen(false) })
+  }
+  return (
+    <div className="card">
+      <div className="sec-head" style={{ marginBottom: open ? 12 : 0 }}>
+        <h2>{tr('Edit batch details')}</h2>
+        <button className="btn sm" onClick={() => setOpen(o => !o)} aria-expanded={open}>{tr(open ? 'Close' : 'Edit')}</button>
+      </div>
+      <div className={`collapse ${open ? 'open' : ''}`}><div>
+        <form key={b.id + b.chicks + b.date} onSubmit={submit}>
+          <BatchFields b={b} />
+          {err && <p className="err">{tr(err)}</p>}
+          <button className="btn primary block" disabled={busy}>{tr('Save changes')}</button>
+        </form>
+      </div></div>
+    </div>
+  )
+}
+
 function AlertsButton() {
-  const [perm, setPerm] = useState('unsupported')
-  useEffect(() => { if ('Notification' in window) setPerm(Notification.permission) }, [])
-  if (perm === 'granted') return <span className="chip">Phone alerts on</span>
-  if (perm === 'denied') return <small>Alerts are blocked in your browser settings.</small>
-  if (perm === 'default') return <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Turn on phone alerts</button>
-  return null
+  const lang = useLang()
+  const [state, setState] = useState<'none' | 'off' | 'on' | 'denied'>('none')
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!pushSupported()) return
+    if (Notification.permission === 'denied') { setState('denied'); return }
+    refreshPush(getLang()).then(on => setState(on ? 'on' : 'off')).catch(() => {})
+  }, [lang])
+  const turnOn = async () => { setErr(''); try { await enablePush(getLang()); setState('on') } catch (e) { setErr((e as Error).message) } }
+  const turnOff = async () => { setErr(''); try { await disablePush(); setState('off') } catch (e) { setErr((e as Error).message) } }
+  if (state === 'none') return null
+  if (state === 'denied') return <small>{tr('Alerts are blocked in your browser settings.')}</small>
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      {state === 'on'
+        ? <><span className="chip">{tr('Phone alerts on')}</span><button className="link edit" onClick={turnOff}>{tr('Turn off')}</button></>
+        : <button className="btn sm" onClick={turnOn}>{tr('Turn on phone alerts')}</button>}
+      {err && <small className="err">{tr(err)}</small>}
+    </span>
+  )
 }
 
 function VaccList({ b, es, all }: { b: Batch; es: Entry[]; all?: boolean }) {
@@ -234,61 +301,58 @@ function VaccList({ b, es, all }: { b: Batch; es: Entry[]; all?: boolean }) {
     const st = rec ? 'done' : diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff <= 3 ? 'soon' : 'later'
     return { ...v, rec, diff, st }
   }).filter(i => all || ['overdue', 'today', 'soon'].includes(i.st))
-  if (!items.length) return <p className="mut">Nothing due in the next 3 days.</p>
-  const text = (i: (typeof items)[number]) => i.st === 'done' ? `Given ${i.rec!.date}` : i.st === 'overdue' ? `${-i.diff} ${-i.diff === 1 ? 'day' : 'days'} overdue`
-    : i.st === 'today' ? 'Due today' : i.st === 'soon' ? `Due in ${i.diff} ${i.diff === 1 ? 'day' : 'days'}` : `In ${i.diff} days`
+  if (!items.length) return <p className="mut">{tr('Nothing due in the next 3 days.')}</p>
+  const text = (i: (typeof items)[number]) =>
+    i.st === 'done' ? tr('Given {date}', { date: i.rec!.date })
+    : i.st === 'overdue' ? tr(i.diff === -1 ? '{n} day overdue' : '{n} days overdue', { n: -i.diff })
+    : i.st === 'today' ? tr('Due today')
+    : i.st === 'soon' ? tr(i.diff === 1 ? 'Due in {n} day' : 'Due in {n} days', { n: i.diff })
+    : tr('In {n} days', { n: i.diff })
   const mark = (name: string) => run(async () => {
     const r = await saveEntry({ batch_id: b.id, kind: 'vacc', date: today(), label: name })
-    toast(r === 'saved' ? 'Marked as given' : QUEUED)
+    toast(tr(r === 'saved' ? 'Marked as given' : QUEUED))
   })
   return <div>{items.map(i => (
     <div className={`vrow ${i.st}`} key={i.name}>
-      <div><b>{i.name}</b><small>Day {i.day}, {text(i)}</small></div>
-      {i.st === 'done' ? <span className="chip">Done</span> : <button className="btn sm" disabled={busy} onClick={() => mark(i.name)}>Mark given</button>}
+      <div><b>{tr(i.name)}</b><small>{tr('Day {day}, {status}', { day: i.day, status: text(i) })}</small></div>
+      {i.st === 'done' ? <span className="chip">{tr('Done')}</span> : <button className="btn sm" disabled={busy} onClick={() => mark(i.name)}>{tr('Mark given')}</button>}
     </div>))}</div>
 }
 
 function Home({ b, es }: { b: Batch; es: Entry[] }) {
-  const s = stats(b, es), rem = reminders(b, es)
+  const s = stats(b, es)
   const navigate = Route.useNavigate()
-  useEffect(() => {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return
-    rem.filter(x => x.status !== 'soon').forEach(x => {
-      const key = `bfm.n.${b.id}.${x.name}.${today()}`
-      try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1') } catch { /* ignore */ }
-      navigator.serviceWorker?.ready.then(r => r.showNotification('Vaccination due', { body: `${x.name} for ${b.name}`, icon: '/icon-192.png' }))
-    })
-  }, [b.id, rem.length])
   const bar = (l: string, v: number) => (
-    <div className="bar"><span>{l}</span><div className="track"><i style={{ width: `${s.tot ? (v / s.tot) * 100 : 0}%` }} /></div><b>{money(v)}</b></div>
+    <div className="bar"><span>{tr(l)}</span><div className="track"><i style={{ width: `${s.tot ? (v / s.tot) * 100 : 0}%` }} /></div><b>{money(v)}</b></div>
   )
+  const none = tr('none yet')
   const cells: [string, string, string, string?][] = [
-    ['On the farm', String(s.alive), `of ${b.chicks} chicks`],
-    ['At butchery', String(s.atButchery), `${s.slaughtered} slaughtered`],
-    ['Deaths', `${s.dead}`, `${s.mp.toFixed(1)}% of chicks`],
-    ['Average weight', s.avgW ? `${s.avgW.toFixed(2)} kg` : 'none yet', 'from latest weighing'],
-    ['Feed conversion', s.fcr ? s.fcr.toFixed(2) : 'none yet', 'feed per kg gained, lower is better'],
-    ['Feed used', `${s.bags} bags`, `${Math.round(s.feedKg)} kg`],
-    ['Total cost', money(s.tot), `${money(s.cpb)} per bird`],
-    ['Money in', money(s.rev), `${s.sold} birds sold`],
-    ['Average per bird', s.avgBird ? money(s.avgBird) : 'none yet', 'money in / birds sold'],
-    [s.profit >= 0 ? 'Profit' : 'Loss', money(Math.abs(s.profit)), 'sales minus costs', s.profit >= 0 ? 'pos' : 'neg'],
+    [tr('On the farm'), String(s.alive), tr('of {n} chicks', { n: b.chicks })],
+    [tr('At butchery'), String(s.atButchery), tr('{n} slaughtered', { n: s.slaughtered })],
+    [tr('Deaths'), String(s.dead), tr('{p}% of chicks', { p: s.mp.toFixed(1) })],
+    [tr('Average weight'), s.avgW ? `${s.avgW.toFixed(2)} kg` : none, tr('from latest weighing')],
+    [tr('Feed conversion'), s.fcr ? s.fcr.toFixed(2) : none, tr('feed per kg gained, lower is better')],
+    [tr('Feed used'), tr('{n} bags', { n: s.bags }), `${Math.round(s.feedKg)} kg`],
+    [tr('Total cost'), money(s.tot), tr('{amt} per bird', { amt: money(s.cpb) })],
+    [tr('Money in'), money(s.rev), tr('{n} birds sold', { n: s.sold })],
+    [tr('Average per bird'), s.avgBird ? money(s.avgBird) : none, tr('money in / birds sold')],
+    [tr(s.profit >= 0 ? 'Profit' : 'Loss'), money(Math.abs(s.profit)), tr('sales minus costs'), s.profit >= 0 ? 'pos' : 'neg'],
   ]
   return (
     <>
-      <div className="hello"><h1>{b.name}</h1><small>Day {ageDays(b)}, started {b.date}, {b.phases}-phase feeding</small></div>
+      <div className="hello"><h1>{b.name}</h1><small>{tr('Day {n}, started {date}, {p}-phase feeding', { n: ageDays(b), date: b.date, p: b.phases })}</small></div>
       <div className="stats">{cells.map(([l, v, h, c]) => <div className="st" key={l}><small>{l}</small><b className={c}>{v}</b><i>{h}</i></div>)}</div>
-      {s.mp > 5 && <div className="warn">Deaths are above 5% of chicks. Check brooding temperature, water and ventilation, and talk to a vet.</div>}
+      {s.mp > 5 && <div className="warn">{tr('Deaths are above 5% of chicks. Check brooding temperature, water and ventilation, and talk to a vet.')}</div>}
       <div className="two">
         {s.alive > 0 && (
           <div className="card">
-            <div className="sec-head"><h2>Vaccinations due</h2><AlertsButton /></div>
+            <div className="sec-head"><h2>{tr('Vaccinations due')}</h2><AlertsButton /></div>
             <VaccList b={b} es={es} />
-            <button className="btn sm" onClick={() => navigate({ search: p => ({ ...p, tab: 'health', sub: 'vacc' }) })}>See full schedule</button>
+            <button className="btn sm" onClick={() => navigate({ search: p => ({ ...p, tab: 'health', sub: 'vacc' }) })}>{tr('See full schedule')}</button>
           </div>
         )}
         <div className="card">
-          <h2 style={{ marginBottom: 6 }}>Where the money went</h2>
+          <h2 style={{ marginBottom: 6 }}>{tr('Where the money went')}</h2>
           {bar('Chicks', s.chickC)}{bar('Feed', s.feedC)}{bar('Medicine', s.medC)}{bar('Other', s.othC)}
         </div>
       </div>
@@ -296,27 +360,101 @@ function Home({ b, es }: { b: Batch; es: Entry[] }) {
   )
 }
 
-function WeightChart({ b, es }: { b: Batch; es: Entry[] }) {
-  const pts = es.filter(e => e.kind === 'weight')
-    .map(e => [Math.max(0, Math.round((new Date(e.date).getTime() - new Date(b.date).getTime()) / 864e5)), e.qty] as [number, number])
-    .sort((p, q) => p[0] - q[0])
-  const maxD = Math.max(42, ...pts.map(p => p[0])), maxW = Math.max(3, ...pts.map(p => p[1]))
+type Line = { name: string; color: string; pts: [number, number][] }
+const weightPts = (b: Batch, es: Entry[]) => es.filter(e => e.kind === 'weight')
+  .map(e => [Math.max(0, Math.round((new Date(e.date).getTime() - new Date(b.date).getTime()) / 864e5)), e.qty] as [number, number])
+  .sort((p, q) => p[0] - q[0])
+
+function GrowthCard({ title, lines, hint }: { title: string; lines: Line[]; hint?: string }) {
+  const all = lines.flatMap(l => l.pts)
+  const maxD = Math.max(42, ...all.map(p => p[0])), maxW = Math.max(3, ...all.map(p => p[1]))
   const W = 340, H = 180, L = 32, R = 8, T = 8, Bm = 24
   const x = (d: number) => L + (d / maxD) * (W - L - R), y = (w: number) => H - Bm - (w / maxW) * (H - T - Bm)
   const path = (a: [number, number][]) => a.map(([d, w], i) => `${i ? 'L' : 'M'}${x(d).toFixed(1)} ${y(w).toFixed(1)}`).join('')
   return (
     <div className="card">
-      <h2 style={{ marginBottom: 8 }}>Growth</h2>
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Average weight by day compared with a typical growth guide">
+      <h2 style={{ marginBottom: 8 }}>{title}</h2>
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Average weight by day compared with a typical growth guide')}>
         {[0, 1, 2, 3].filter(g => g <= maxW).map(g => <g key={g}><line x1={L} x2={W - R} y1={y(g)} y2={y(g)} stroke="var(--line)" /><text x={L - 6} y={y(g) + 3} textAnchor="end">{g}</text></g>)}
         {Array.from({ length: Math.floor(maxD / 7) + 1 }, (_, i) => i * 7).map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle">{d}</text>)}
         <path d={path(GUIDE)} fill="none" stroke="var(--mut)" strokeWidth="2" strokeDasharray="5 4" />
-        {pts.length > 0 && <path d={path(pts)} fill="none" stroke="var(--g)" strokeWidth="3" strokeLinejoin="round" />}
-        {pts.map(([d, w], i) => <circle key={i} cx={x(d)} cy={y(w)} r="4" fill="var(--g)"><title>{`Day ${d}: ${w} kg`}</title></circle>)}
+        {lines.filter(l => l.pts.length).map(l => <path key={l.name} d={path(l.pts)} fill="none" stroke={l.color} strokeWidth="3" strokeLinejoin="round" />)}
+        {lines.map(l => l.pts.map(([d, w], i) => <circle key={l.name + i} cx={x(d)} cy={y(w)} r="4" fill={l.color}><title>{`${l.name}, ${tr('Day {n}', { n: d })}: ${w} kg`}</title></circle>))}
       </svg>
-      <div className="legend"><span>Your birds (kg)</span><span className="g">Typical guide, check your breed chart</span></div>
-      <small>Weigh about 20 birds once a week and enter the average. Days are along the bottom.</small>
+      <div className="legend">
+        {lines.map(l => <span className="c" key={l.name} style={{ '--c': l.color } as CSSProperties}>{l.name}</span>)}
+        <span className="g">{tr('Typical guide, check your breed chart')}</span>
+      </div>
+      {hint && <small>{hint}</small>}
     </div>
+  )
+}
+
+type Metric = { id: string; label: string; fn: (s: ReturnType<typeof stats>) => number; fmt: (n: number) => string; better: 'low' | 'high'; needsData?: boolean }
+const METRICS: Metric[] = [
+  { id: 'cpb', label: 'Cost per bird', fn: s => s.cpb, fmt: money, better: 'low' },
+  { id: 'mp', label: 'Deaths %', fn: s => s.mp, fmt: n => n.toFixed(1) + '%', better: 'low' },
+  { id: 'fcr', label: 'Feed conversion', fn: s => s.fcr, fmt: n => n.toFixed(2), better: 'low', needsData: true },
+  { id: 'avgW', label: 'Average weight', fn: s => s.avgW, fmt: n => n.toFixed(2) + ' kg', better: 'high', needsData: true },
+  { id: 'avgBird', label: 'Money per bird', fn: s => s.avgBird, fmt: money, better: 'high', needsData: true },
+  { id: 'profit', label: 'Profit', fn: s => s.profit, fmt: money, better: 'high' },
+]
+
+function Compare({ count }: { count: number }) {
+  const online = useOnline()
+  const [data, setData] = useState<{ batches: Batch[]; entries: Entry[] } | null>(null)
+  const [err, setErr] = useState('')
+  const [metric, setMetric] = useState('cpb')
+  useEffect(() => {
+    if (!online) return
+    setErr('')
+    compareData().then(setData).catch(e => setErr((e as Error).message))
+  }, [online, count])
+
+  if (!online) return <div className="card"><p className="mut" style={{ margin: 0 }}>{tr('Comparing batches needs an internet connection.')}</p></div>
+  if (err) return <p className="err">{tr(err)}</p>
+  if (!data) return <div className="card"><p className="mut" style={{ margin: 0 }}>{tr('Loading...')}</p></div>
+
+  const rows = data.batches.slice(-8).map((bt, i) => {
+    const es = data.entries.filter(e => e.batch_id === bt.id)
+    return { bt, es, s: stats(bt, es), color: COLORS[i % COLORS.length] }
+  })
+  const m = METRICS.find(x => x.id === metric)!
+  const vals = rows.map(r => { const v = m.fn(r.s); return { r, v, missing: !!m.needsData && v === 0 } })
+  const real = vals.filter(x => !x.missing)
+  const best = real.length > 1 ? (m.better === 'low' ? Math.min : Math.max)(...real.map(x => x.v)) : null
+  const max = Math.max(1e-9, ...real.map(x => Math.abs(x.v)))
+  const lines: Line[] = rows.map(r => ({ name: r.bt.name, color: r.color, pts: weightPts(r.bt, r.es) })).filter(l => l.pts.length)
+  const cell = (id: string, s: ReturnType<typeof stats>) => { const mt = METRICS.find(x => x.id === id)!; const v = mt.fn(s); return mt.needsData && v === 0 ? '–' : mt.fmt(v) }
+
+  return (
+    <>
+      {rows.length < 2 && <div className="warn">{tr('Add a second batch to compare results.')}</div>}
+      <div className="card">
+        <h2 style={{ marginBottom: 10 }}>{tr('Compare batches')}</h2>
+        <div className="chips" role="group" aria-label={tr('Pick a measure')}>
+          {METRICS.map(x => <button key={x.id} className={x.id === metric ? 'on' : ''} onClick={() => setMetric(x.id)}>{tr(x.label)}</button>)}
+        </div>
+        {vals.map(({ r, v, missing }) => (
+          <div className="cmp" key={r.bt.id}>
+            <span title={r.bt.name}>{r.bt.name}</span>
+            <div className="track">{!missing && <i className={v < 0 ? 'neg' : best !== null && v === best ? 'best' : ''} style={{ width: `${(Math.abs(v) / max) * 100}%` }} />}</div>
+            <b>{missing ? '–' : m.fmt(v)}</b>
+          </div>
+        ))}
+        <small>{tr(m.better === 'low' ? 'Lower is better.' : 'Higher is better.')} {tr('The best result is shown in amber.')}</small>
+      </div>
+      <GrowthCard title={tr('Growth by batch')} lines={lines} />
+      <div className="card">
+        <h2 style={{ marginBottom: 8 }}>{tr('All results')}</h2>
+        <div className="tbl-wrap"><table className="tbl">
+          <thead><tr><th>{tr('Batch')}</th><th>{tr('Chicks')}</th><th>{tr('Deaths %')}</th><th>{tr('Feed conversion')}</th><th>{tr('Cost per bird')}</th><th>{tr('Profit')}</th></tr></thead>
+          <tbody>{rows.map(r => (
+            <tr key={r.bt.id}><td>{r.bt.name}</td><td>{r.bt.chicks}</td><td>{cell('mp', r.s)}</td><td>{cell('fcr', r.s)}</td><td>{cell('cpb', r.s)}</td><td>{cell('profit', r.s)}</td></tr>
+          ))}</tbody>
+        </table></div>
+      </div>
+    </>
   )
 }
 
@@ -325,13 +463,13 @@ function Tally({ b, es }: { b: Batch; es: Entry[] }) {
   const pct = s.slaughtered ? Math.min(100, (s.dressedSold / s.slaughtered) * 100) : 0
   return (
     <div className="card">
-      <h2 style={{ marginBottom: 10 }}>Butchery tally</h2>
+      <h2 style={{ marginBottom: 10 }}>{tr('Butchery tally')}</h2>
       <div className="stats" style={{ marginBottom: 10 }}>
         {([['Slaughtered', String(s.slaughtered)], ['Sold so far', String(s.sold)], ['Still at butchery', String(s.atButchery)], ['Money received', money(s.rev)]] as [string, string][])
-          .map(([l, v]) => <div className="st" key={l}><small>{l}</small><b>{v}</b></div>)}
+          .map(([l, v]) => <div className="st" key={l}><small>{tr(l)}</small><b>{v}</b></div>)}
       </div>
       <div className="track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-      <small>{s.dressedSold} of {s.slaughtered} slaughtered birds sold{s.avgBird ? `, average ${money(s.avgBird)} per bird` : ''}</small>
+      <small>{tr('{a} of {b} slaughtered birds sold', { a: s.dressedSold, b: s.slaughtered })}{s.avgBird ? ', ' + tr('average {amt} per bird', { amt: money(s.avgBird) }) : ''}</small>
     </div>
   )
 }
@@ -342,68 +480,96 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
   const online = useOnline()
   const rows = es.filter(e => e.kind === kind).sort((p, q) => q.date.localeCompare(p.date))
   const [open, setOpen] = useState(rows.length === 0)
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = e.currentTarget, f = new FormData(form)
-    const d: Record<string, string | number> = { batch_id: b.id, kind }
-    for (const x of c.f) d[x.k] = x.t === 'number' ? Number(f.get(x.k)) : String(f.get(x.k) ?? '')
-    if (!d[c.req] || !d.date) return toast(`Please fill in: ${c.f.find(x => x.k === c.req)!.l}`)
-    const t = stats(b, es), n = Number(d.qty) || 0
-    if (kind === 'slaughter' && n > t.alive) return toast(`Only ${t.alive} birds are left on the farm.`)
+  const [editing, setEditing] = useState<Entry | null>(null)
+
+  const startEdit = (e: Entry) => {
+    setEditing(e); setOpen(true)
+    setTimeout(() => document.getElementById('entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+  }
+  const stopEdit = () => { setEditing(null); setOpen(false) }
+  const dv = (x: Field) => {
+    if (!editing) return x.t === 'date' ? today() : ''
+    const v = editing[x.k]
+    return typeof v === 'number' ? (v ? String(v) : '') : String(v ?? '')
+  }
+  const sel = (x: Field) => !editing ? undefined : x.t === 'sold' && !editing.label ? 'Live' : String(editing[x.k])
+
+  const submit = (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault()
+    const form = ev.currentTarget, f = new FormData(form)
+    const vals: Record<string, string | number> = {}
+    for (const x of c.f) vals[x.k] = x.t === 'number' ? Number(f.get(x.k)) : String(f.get(x.k) ?? '')
+    if (!vals[c.req] || !vals.date) return toast(tr('Please fill in: {field}', { field: tr(c.f.find(x => x.k === c.req)!.l) }))
+    const t = stats(b, editing ? es.filter(x => x.id !== editing.id) : es), n = Number(vals.qty) || 0
+    if (kind === 'slaughter' && n > t.alive) return toast(tr('Only {n} birds are left on the farm.', { n: t.alive }))
     if (kind === 'sale') {
-      const dressed = String(d.label).startsWith('Dressed')
-      if (dressed && n > t.atButchery) return toast(`Only ${t.atButchery} birds are at the butchery. Record the slaughter first.`)
-      if (!dressed && n > t.alive) return toast(`Only ${t.alive} live birds are left on the farm.`)
+      const dressed = String(vals.label).startsWith('Dressed')
+      if (dressed && n > t.atButchery) return toast(tr('Only {n} birds are at the butchery. Record the slaughter first.', { n: t.atButchery }))
+      if (!dressed && n > t.alive) return toast(tr('Only {n} live birds are left on the farm.', { n: t.alive }))
     }
     run(async () => {
-      const r = await saveEntry(d as NewEntry)
-      form.reset(); setOpen(false); toast(r === 'saved' ? 'Saved' : QUEUED)
+      if (editing) {
+        const next = { date: editing.date, label: editing.label, qty: editing.qty, amount: editing.amount, note: editing.note, ...vals }
+        if (editing.pending) updatePending(editing.id, next as Partial<NewEntry>)
+        else await updateEntry({ data: { id: editing.id, ...next } as never })
+        toast(tr('Updated'))
+      } else {
+        const r = await saveEntry({ batch_id: b.id, kind, ...vals } as NewEntry)
+        toast(tr(r === 'saved' ? 'Saved' : QUEUED))
+      }
+      form.reset(); setEditing(null); setOpen(false)
     })
   }
   const del = (e: Entry) => {
-    if (!confirm('Delete this entry?')) return
+    if (!confirm(tr('Delete this entry?'))) return
     if (e.pending) return removePending(e.id)
-    run(async () => { await deleteEntry({ data: e.id }); toast('Deleted') })
+    run(async () => { await deleteEntry({ data: e.id }); toast(tr('Deleted')) })
   }
+  const optionsFor = (x: Field) => x.t === 'phase' ? phasesOf(b) : x.t === 'cat' ? CATS : x.t === 'sold' ? SOLD_AS : VACC.map(v => v.name)
+
   return (
     <>
-      {kind === 'weight' && <WeightChart b={b} es={es} />}
+      {kind === 'weight' && <GrowthCard title={tr('Growth')} lines={[{ name: tr('Your birds (kg)'), color: 'var(--g)', pts: weightPts(b, es) }]} hint={tr('Weigh about 20 birds once a week and enter the average. Days are along the bottom.')} />}
       {(kind === 'slaughter' || kind === 'sale') && <Tally b={b} es={es} />}
       {kind === 'vacc' && (
-        <div className="card"><h2 style={{ marginBottom: 4 }}>Vaccination schedule</h2>
-          <p className="mut">A common broiler programme. Confirm the doses and dates with your vet or vaccine supplier.</p>
+        <div className="card"><h2 style={{ marginBottom: 4 }}>{tr('Vaccination schedule')}</h2>
+          <p className="mut">{tr('A common broiler programme. Confirm the doses and dates with your vet or vaccine supplier.')}</p>
           <VaccList b={b} es={es} all /></div>
       )}
-      <div className="card">
+      <div className="card" id="entry-form">
         <div className="sec-head">
-          <h2>{c.t}{rows.length > 0 && <small style={{ fontWeight: 400 }}> ({rows.length})</small>}</h2>
-          <button className="btn primary sm" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Close' : '+ Add'}</button>
+          <h2>{tr(c.t)}{rows.length > 0 && <small style={{ fontWeight: 400 }}> ({rows.length})</small>}{editing && <> <span className="chip wait">{tr('Editing an entry')}</span></>}</h2>
+          <button className="btn primary sm" onClick={() => (open ? stopEdit() : setOpen(true))} aria-expanded={open}>{tr(open ? 'Close' : '+ Add')}</button>
         </div>
         <div className={`collapse ${open ? 'open' : ''}`}><div>
-          <form onSubmit={submit} style={{ paddingBottom: 14 }}>
+          <form key={editing?.id ?? 'new'} onSubmit={submit} style={{ paddingBottom: 14 }}>
             <div className="grid">
               {c.f.map(x => (
-                <label key={x.k}>{x.l}
+                <label key={x.k}>{tr(x.l)}
                   {x.t === 'phase' || x.t === 'cat' || x.t === 'vacc' || x.t === 'sold'
-                    ? <select name={x.k}>{(x.t === 'phase' ? phasesOf(b) : x.t === 'cat' ? CATS : x.t === 'sold' ? SOLD_AS : VACC.map(v => v.name)).map(o => <option key={o}>{o}</option>)}</select>
-                    : <input name={x.k} type={x.t} defaultValue={x.t === 'date' ? today() : ''} inputMode={x.t === 'number' ? 'decimal' : undefined} step={x.t === 'number' ? 'any' : undefined} min={x.t === 'number' ? 0 : undefined} />}
+                    ? <select name={x.k} defaultValue={sel(x)}>{optionsFor(x).map(o => <option key={o} value={o}>{tr(o)}</option>)}</select>
+                    : <input name={x.k} type={x.t} defaultValue={dv(x)} inputMode={x.t === 'number' ? 'decimal' : undefined} step={x.t === 'number' ? 'any' : undefined} min={x.t === 'number' ? 0 : undefined} />}
                 </label>
               ))}
             </div>
-            {err && <p className="err">{err}</p>}
-            <button className="btn primary block" disabled={busy}>{busy ? 'Saving...' : 'Save entry'}</button>
+            {err && <p className="err">{tr(err)}</p>}
+            <div className={editing ? 'grid' : ''} style={editing ? { marginBottom: 0 } : undefined}>
+              {editing && <button type="button" className="btn" onClick={stopEdit}>{tr('Cancel edit')}</button>}
+              <button className="btn primary block" disabled={busy}>{busy ? tr('Saving...') : tr(editing ? 'Save changes' : 'Save entry')}</button>
+            </div>
           </form>
         </div></div>
-        {rows.length === 0 && !open && <div className="empty">Nothing recorded yet. Tap + Add to start.</div>}
+        {rows.length === 0 && !open && <div className="empty">{tr('Nothing recorded yet. Tap + Add to start.')}</div>}
         {rows.map(e => {
           const [t, sub, amt] = c.row(e)
           return (
             <div className="row" key={e.id}>
-              <div><b>{t}</b><small>{e.date}{sub ? `, ${sub}` : ''}{e.by ? `, added by ${e.by}` : ''}</small></div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {e.pending && <span className="chip wait">Waiting to upload</span>}
+              <div><b>{t}</b><small>{e.date}{sub ? `, ${sub}` : ''}{e.by ? `, ${tr('added by {name}', { name: e.by })}` : ''}</small></div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {e.pending && <span className="chip wait">{tr('Waiting to upload')}</span>}
                 <span className="amt">{amt}</span>
-                <button className="link" disabled={!online && !e.pending} onClick={() => del(e)} aria-label="Delete entry">Delete</button>
+                <button className="link edit" disabled={!online && !e.pending} onClick={() => startEdit(e)}>{tr('Edit')}</button>
+                <button className="link" disabled={!online && !e.pending} onClick={() => del(e)}>{tr('Delete')}</button>
               </div>
             </div>
           )
@@ -419,27 +585,32 @@ function More({ user, b, es }: { user: string; b: Batch | null; es: Entry[] }) {
   return (
     <>
       <div className="card">
-        <p>Signed in as <b>{user}</b></p>
-        <button className="btn sm" onClick={() => run(() => logout())}>Sign out</button>
+        <p>{tr('Signed in as {name}', { name: user })}</p>
+        <button className="btn sm" onClick={() => run(() => logout())}>{tr('Sign out')}</button>
       </div>
       <div className="card">
-        <h2 style={{ marginBottom: 8 }}>Vaccination alerts</h2>
-        <p className="mut">Get a phone alert when a vaccination is due. Alerts appear when you open the app.</p>
+        <h2 style={{ marginBottom: 10 }}>{tr('Language')}</h2>
+        <LangToggle />
+      </div>
+      <div className="card">
+        <h2 style={{ marginBottom: 8 }}>{tr('Vaccination alerts')}</h2>
+        <p className="mut">{tr('Get a phone alert each morning when a vaccination is due, even when the app is closed.')}</p>
         <AlertsButton />
       </div>
+      {b && <EditBatch b={b} />}
       {b && (
         <div className="card">
-          <h2 style={{ marginBottom: 10 }}>Download {b.name}</h2>
+          <h2 style={{ marginBottom: 10 }}>{tr('Download {name}', { name: b.name })}</h2>
           <div className="grid" style={{ marginBottom: 0 }}>
             <button className="btn primary" onClick={() => toExcel(b, es)}>Excel</button>
-            <button className="btn primary" onClick={() => toPdf(b, es)}>PDF report</button>
+            <button className="btn primary" onClick={() => toPdf(b, es)}>{tr('PDF report')}</button>
           </div>
         </div>
       )}
-      {err && <p className="err">{err}</p>}
+      {err && <p className="err">{tr(err)}</p>}
       {b && (
         <div className="card">
-          <button className="btn danger" onClick={() => confirm('Delete this batch and all its records?') && run(async () => { await deleteBatch({ data: b.id }); router.navigate({ to: '/', search: { tab: 'home' } }) })}>Delete this batch</button>
+          <button className="btn danger" onClick={() => confirm(tr('Delete this batch and all its records?')) && run(async () => { await deleteBatch({ data: b.id }); router.navigate({ to: '/', search: { tab: 'home' } }) })}>{tr('Delete this batch')}</button>
         </div>
       )}
     </>

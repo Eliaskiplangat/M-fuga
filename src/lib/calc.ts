@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+
 export type Batch = { id: string; name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number }
 export type Entry = { id: string; batch_id: string; kind: string; date: string; label: string; qty: number; amount: number; note: string; by: string; pending?: boolean }
 export type Field = { k: 'date' | 'label' | 'qty' | 'amount' | 'note'; l: string; t: 'date' | 'number' | 'text' | 'phase' | 'cat' | 'vacc' | 'sold' }
@@ -28,18 +30,18 @@ export const SEC: Record<string, { t: string; req: 'label' | 'qty' | 'amount'; f
   feed: { t: 'Feed', req: 'qty', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Feed type', t: 'phase' },
     { k: 'qty', l: 'Bags', t: 'number' }, { k: 'amount', l: 'Price per bag', t: 'number' }],
-    row: e => [`${e.label} feed`, `${e.qty} bags at ${money(e.amount)}`, money(e.qty * e.amount)] },
+    row: e => [tr('{type} feed', { type: tr(e.label) }), tr('{n} bags at {price}', { n: e.qty, price: money(e.amount) }), money(e.qty * e.amount)] },
   mort: { t: 'Deaths', req: 'qty', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'qty', l: 'Birds died', t: 'number' }, { k: 'note', l: 'Cause / note', t: 'text' }],
-    row: e => [`${e.qty} died`, e.note, ''] },
+    row: e => [tr('{n} died', { n: e.qty }), e.note, ''] },
   weight: { t: 'Weight', req: 'qty', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'qty', l: 'Average weight (kg)', t: 'number' },
     { k: 'amount', l: 'Birds weighed', t: 'number' }, { k: 'note', l: 'Note', t: 'text' }],
-    row: e => [`${e.qty} kg average`, `${e.amount || 0} birds weighed${e.note ? ', ' + e.note : ''}`, ''] },
+    row: e => [tr('{n} kg average', { n: e.qty }), tr('{n} birds weighed', { n: e.amount || 0 }) + (e.note ? ', ' + e.note : ''), ''] },
   vacc: { t: 'Vaccines', req: 'label', f: [
     { k: 'date', l: 'Date given', t: 'date' }, { k: 'label', l: 'Vaccine', t: 'vacc' },
     { k: 'amount', l: 'Cost (optional)', t: 'number' }, { k: 'note', l: 'Note', t: 'text' }],
-    row: e => [e.label, e.note, e.amount ? money(e.amount) : ''] },
+    row: e => [tr(e.label), e.note, e.amount ? money(e.amount) : ''] },
   med: { t: 'Medicines', req: 'label', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Medicine', t: 'text' },
     { k: 'amount', l: 'Cost', t: 'number' }, { k: 'note', l: 'Note', t: 'text' }],
@@ -47,16 +49,16 @@ export const SEC: Record<string, { t: string; req: 'label' | 'qty' | 'amount'; f
   cost: { t: 'Costs', req: 'amount', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Category', t: 'cat' },
     { k: 'amount', l: 'Amount', t: 'number' }, { k: 'note', l: 'Note', t: 'text' }],
-    row: e => [e.label, e.note, money(e.amount)] },
+    row: e => [tr(e.label), e.note, money(e.amount)] },
   slaughter: { t: 'Butchery', req: 'qty', f: [
     { k: 'date', l: 'Date slaughtered', t: 'date' }, { k: 'qty', l: 'Birds slaughtered', t: 'number' },
     { k: 'note', l: 'Butchery / note', t: 'text' }],
-    row: e => [`${e.qty} slaughtered`, e.note, ''] },
+    row: e => [tr('{n} slaughtered', { n: e.qty }), e.note, ''] },
   sale: { t: 'Sales', req: 'amount', f: [
     { k: 'date', l: 'Date', t: 'date' }, { k: 'label', l: 'Sold as', t: 'sold' },
     { k: 'qty', l: 'Birds sold', t: 'number' }, { k: 'amount', l: 'Money received', t: 'number' },
     { k: 'note', l: 'Buyer / note', t: 'text' }],
-    row: e => [`${e.qty} birds, ${isDressed(e) ? 'dressed' : 'live'}`, e.note, money(e.amount)] },
+    row: e => [tr('{n} birds, {kind}', { n: e.qty, kind: isDressed(e) ? tr('dressed') : tr('live') }), e.note, money(e.amount)] },
 }
 
 export function stats(b: Batch, es: Entry[]) {

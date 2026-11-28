@@ -17,6 +17,7 @@ export const parsePending = (s: string): Pending[] => { try { return JSON.parse(
 const write = (l: Pending[]) => { ls.set(PK, JSON.stringify(l)); emit() }
 
 export function queueEntry(p: NewEntry) { write([...parsePending(pendingRaw()), { ...p, id: crypto.randomUUID() }]) }
+export function updatePending(id: string, d: Partial<NewEntry>) { write(parsePending(pendingRaw()).map(x => (x.id === id ? { ...x, ...d } : x))) }
 export function removePending(id: string) { write(parsePending(pendingRaw()).filter(x => x.id !== id)) }
 export const isOffline = (e?: unknown) => (typeof navigator !== 'undefined' && !navigator.onLine) || e instanceof TypeError
 

@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { SEC, stats, ageDays, type Batch, type Entry } from './calc'
+import { tr } from './i18n'
 
 const summary = (b: Batch, es: Entry[]) => {
   const s = stats(b, es)
@@ -17,9 +18,9 @@ function table(kind: string, es: Entry[]) {
   const c = SEC[kind]
   return es.filter(e => e.kind === kind).sort((a, b) => a.date.localeCompare(b.date)).map(e => {
     const o: Record<string, string | number> = {}
-    c.f.forEach(f => (o[f.l] = e[f.k]))
-    if (kind === 'feed') o['Cost'] = e.qty * e.amount
-    o['Recorded by'] = e.by
+    c.f.forEach(f => { const v = e[f.k]; o[tr(f.l)] = typeof v === 'string' ? tr(v) : v })
+    if (kind === 'feed') o[tr('Cost')] = e.qty * e.amount
+    o[tr('Recorded by')] = e.by
     return o
   })
 }
@@ -27,23 +28,23 @@ const fname = (b: Batch) => `broiler-${b.name.replace(/\W+/g, '-')}-${new Date()
 
 export function toExcel(b: Batch, es: Entry[]) {
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary(b, es).map(([Item, Value]) => ({ Item, Value }))), 'Summary')
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary(b, es).map(([a, v]) => ({ [tr('Item')]: tr(a), [tr('Value')]: typeof v === 'string' ? tr(v) : v }))), tr('Summary'))
   for (const k of Object.keys(SEC)) {
     const rows = table(k, es)
-    if (rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), SEC[k].t.slice(0, 30))
+    if (rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), tr(SEC[k].t).slice(0, 30))
   }
   XLSX.writeFile(wb, fname(b) + '.xlsx')
 }
 
 export function toPdf(b: Batch, es: Entry[]) {
   const d = new jsPDF()
-  d.setFontSize(16); d.text(`Broiler batch report: ${b.name}`, 14, 16)
-  autoTable(d, { startY: 22, head: [['Item', 'Value']], body: summary(b, es).map(([a, v]) => [a, String(v)]) })
+  d.setFontSize(16); d.text(tr('Broiler batch report: {name}', { name: b.name }), 14, 16)
+  autoTable(d, { startY: 22, head: [[tr('Item'), tr('Value')]], body: summary(b, es).map(([a, v]) => [tr(a), tr(String(v))]) })
   for (const k of Object.keys(SEC)) {
     const rows = table(k, es)
     if (!rows.length) continue
     const y = (d as any).lastAutoTable.finalY
-    d.setFontSize(12); d.text(SEC[k].t, 14, y + 10)
+    d.setFontSize(12); d.text(tr(SEC[k].t), 14, y + 10)
     autoTable(d, { startY: y + 13, head: [Object.keys(rows[0])], body: rows.map(r => Object.values(r).map(String)) })
   }
   d.save(fname(b) + '.pdf')

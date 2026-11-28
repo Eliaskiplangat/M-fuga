@@ -18,6 +18,8 @@ export async function db() {
         label TEXT DEFAULT '', qty REAL DEFAULT 0, amount REAL DEFAULT 0,
         note TEXT DEFAULT '', by TEXT DEFAULT '')`,
       `CREATE INDEX IF NOT EXISTS entries_batch ON entries(batch_id)`,
+      `CREATE TABLE IF NOT EXISTS push_subs(
+        endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, lang TEXT DEFAULT 'en', who TEXT DEFAULT '')`,
     ])
     // Added later for feed conversion ratio. Fails harmlessly if the column already exists.
     await c.execute('ALTER TABLE batches ADD COLUMN bag_kg REAL DEFAULT 50').catch(() => {})

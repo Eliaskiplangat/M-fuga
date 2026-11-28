@@ -77,3 +77,55 @@ export const deleteEntry = createServerFn({ method: 'POST' })
     requireUser()
     await (await db()).execute({ sql: 'DELETE FROM entries WHERE id=?', args: [id] })
   })
+
+export const updateEntry = createServerFn({ method: 'POST' })
+  .validator((d: { id: string; date: string; label: string; qty: number; amount: number; note: string }) => d)
+  .handler(async ({ data: d }) => {
+    requireUser()
+    await (await db()).execute({
+      sql: 'UPDATE entries SET date=?,label=?,qty=?,amount=?,note=? WHERE id=?',
+      args: [d.date, d.label ?? '', Number(d.qty) || 0, Number(d.amount) || 0, d.note ?? '', d.id],
+    })
+  })
+
+export const updateBatch = createServerFn({ method: 'POST' })
+  .validator((d: { id: string; name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number }) => d)
+  .handler(async ({ data: d }) => {
+    requireUser()
+    if (!(d.chicks > 0)) throw new Error('Enter the number of chicks.')
+    await (await db()).execute({
+      sql: 'UPDATE batches SET name=?,date=?,chicks=?,price=?,phases=?,bag_kg=? WHERE id=?',
+      args: [d.name || 'Batch', d.date, d.chicks, d.price || 0, d.phases === 2 ? 2 : 3, d.bag_kg > 0 ? d.bag_kg : 50, d.id],
+    })
+  })
+
+export const compareData = createServerFn({ method: 'GET' }).handler(async () => {
+  requireUser()
+  const c = await db()
+  const b = await c.execute('SELECT * FROM batches ORDER BY date ASC')
+  const e = await c.execute('SELECT * FROM entries')
+  return { batches: plain<Batch>(b.rows), entries: plain<Entry>(e.rows) }
+})
+
+export const pushKey = createServerFn({ method: 'GET' }).handler(async () => {
+  requireUser()
+  return process.env.VAPID_PUBLIC_KEY ?? ''
+})
+
+export const savePushSub = createServerFn({ method: 'POST' })
+  .validator((d: { endpoint: string; p256dh: string; auth: string; lang: string }) => d)
+  .handler(async ({ data: d }) => {
+    const user = requireUser()
+    await (await db()).execute({
+      sql: `INSERT INTO push_subs(endpoint,p256dh,auth,lang,who) VALUES(?,?,?,?,?)
+            ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, lang=excluded.lang, who=excluded.who`,
+      args: [d.endpoint, d.p256dh, d.auth, d.lang === 'sw' ? 'sw' : 'en', user],
+    })
+  })
+
+export const removePushSub = createServerFn({ method: 'POST' })
+  .validator((endpoint: string) => endpoint)
+  .handler(async ({ data: endpoint }) => {
+    requireUser()
+    await (await db()).execute({ sql: 'DELETE FROM push_subs WHERE endpoint=?', args: [endpoint] })
+  })

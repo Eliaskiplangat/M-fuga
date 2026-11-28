@@ -1,6 +1,6 @@
 // Offline support: keeps the app shell and static files so the app opens without signal.
 // Farm data is handled in the app itself (cached copy plus a queue of entries to upload).
-const V = 'bfm-v1'
+const V = 'bfm-v2'
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())
@@ -19,4 +19,21 @@ self.addEventListener('fetch', e => {
     if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put(r, c)) }
     return res
   })))
+})
+
+// Push alerts sent by the daily reminder function, shown even when the app is closed
+self.addEventListener('push', e => {
+  let d = {}
+  try { d = e.data ? e.data.json() : {} } catch (_) { /* not JSON */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Broiler Farm', {
+    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/' },
+  }))
+})
+self.addEventListener('notificationclick', e => {
+  e.notification.close()
+  const url = (e.notification.data && e.notification.data.url) || '/'
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) { if ('focus' in c) { if (c.navigate) c.navigate(url); return c.focus() } }
+    return self.clients.openWindow(url)
+  }))
 })
