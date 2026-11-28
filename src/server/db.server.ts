@@ -1,0 +1,22 @@
+import { createClient, type Client } from '@libsql/client'
+
+let client: Client | undefined
+let ready: Promise<unknown> | undefined
+
+export async function db() {
+  client ??= createClient({
+    url: process.env.TURSO_URL || 'file:farm.db',
+    authToken: process.env.TURSO_TOKEN || undefined,
+  })
+  ready ??= client.batch([
+    `CREATE TABLE IF NOT EXISTS batches(
+      id TEXT PRIMARY KEY, name TEXT, date TEXT, chicks INTEGER, price REAL, phases INTEGER)`,
+    `CREATE TABLE IF NOT EXISTS entries(
+      id TEXT PRIMARY KEY, batch_id TEXT, kind TEXT, date TEXT,
+      label TEXT DEFAULT '', qty REAL DEFAULT 0, amount REAL DEFAULT 0,
+      note TEXT DEFAULT '', by TEXT DEFAULT '')`,
+    `CREATE INDEX IF NOT EXISTS entries_batch ON entries(batch_id)`,
+  ])
+  await ready
+  return client
+}

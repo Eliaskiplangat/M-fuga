@@ -1,0 +1,29 @@
+{
+  "name": "broiler-farm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.0",
+    "@tanstack/react-router": "latest",
+    "@tanstack/react-start": "latest",
+    "jspdf": "^3.0.0",
+    "jspdf-autotable": "^5.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@netlify/vite-plugin-tanstack-start": "^1.3.20",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "latest",
+    "typescript": "^5.6.0",
+    "vite": "^8.0.0"
+  }
+}

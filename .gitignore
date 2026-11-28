@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Secrets (never commit these)
+.env
+.env.*
+!.env.example
+
+# Local database files
+farm.db
+farm.db-*
+*.db
+*.db-journal
+
+# Build output
+dist/
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+
+# Netlify
+.netlify/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Misc
+coverage/
+*.tsbuildinfo
