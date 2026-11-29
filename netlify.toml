@@ -8,3 +8,9 @@
 [dev]
   command = "vite dev"
   port = 3000
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"

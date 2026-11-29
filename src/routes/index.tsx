@@ -87,30 +87,47 @@ function precache(reg: ServiceWorkerRegistration) {
   reg.active?.postMessage({ type: 'precache', urls: [location.origin + '/', ...urls] })
 }
 
+type Diag = { supported: boolean; registered: boolean; controlling: boolean; page: boolean; code: boolean; err: string }
+
 function OfflineStatus() {
-  const [state, setState] = useState<'checking' | 'ready' | 'notready' | 'unsupported'>('checking')
+  const [d, setD] = useState<Diag | null>(null)
   const check = async () => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window)) return setState('unsupported')
-    const page = await caches.match('/', { ignoreSearch: true })
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window)) {
+      return setD({ supported: false, registered: false, controlling: false, page: false, code: false, err: '' })
+    }
+    let registered = false
+    try { registered = !!(await navigator.serviceWorker.getRegistration()) } catch { /* ignore */ }
+    const page = !!(await caches.match('/', { ignoreSearch: true }))
     const script = performance.getEntriesByType('resource').map(e => e.name).find(u => /\/assets\/.*\.js$/.test(u))
-    const code = script ? await caches.match(script) : undefined
-    setState(navigator.serviceWorker.controller && page && code ? 'ready' : 'notready')
+    const code = script ? !!(await caches.match(script)) : false
+    let err = ''
+    try { err = localStorage.getItem('bfm.swerr') ?? '' } catch { /* ignore */ }
+    setD({ supported: true, registered, controlling: !!navigator.serviceWorker.controller, page, code, err })
   }
   useEffect(() => { check() }, [])
   const prepare = async () => {
-    setState('checking')
+    setD(null)
     try { precache(await navigator.serviceWorker.ready) } catch { /* ignore */ }
     setTimeout(check, 2500)
   }
+  const ready = !!d && d.supported && d.registered && d.controlling && d.page && d.code
+  const row = (ok: boolean, label: string) => <li key={label} style={{ color: ok ? 'var(--g)' : 'var(--bad)' }}>{ok ? '✓' : '✗'} {label}</li>
   return (
     <div className="card">
       <h2 style={{ marginBottom: 8 }}>{tr('Offline mode')}</h2>
-      {state === 'checking' && <p className="mut" style={{ margin: 0 }}>{tr('Checking...')}</p>}
-      {state === 'ready' && <span className="chip">{tr('Ready for offline use')}</span>}
-      {state === 'unsupported' && <p className="mut" style={{ margin: 0 }}>{tr('Offline mode is not available in this browser.')}</p>}
-      {state === 'notready' && (
+      {!d && <p className="mut" style={{ margin: 0 }}>{tr('Checking...')}</p>}
+      {d && !d.supported && <p className="mut" style={{ margin: 0 }}>{tr('Offline mode is not available in this browser.')}</p>}
+      {ready && <span className="chip">{tr('Ready for offline use')}</span>}
+      {d && d.supported && !ready && (
         <>
           <p className="mut">{tr('Not ready yet. Stay connected, tap the button, then close and reopen the app.')}</p>
+          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 10px', fontSize: '.9rem' }}>
+            {row(d.registered, 'App worker installed')}
+            {row(d.controlling, 'App worker running on this page')}
+            {row(d.page, 'Page saved')}
+            {row(d.code, 'Scripts saved')}
+          </ul>
+          {d.err && <p className="err" style={{ fontSize: '.85rem' }}>{d.err}</p>}
           <button className="btn sm" onClick={prepare}>{tr('Prepare for offline use')}</button>
         </>
       )}
@@ -170,7 +187,9 @@ function App() {
   }, [fallback, router])
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-    navigator.serviceWorker.register('/sw.js').catch(() => {})
+    navigator.serviceWorker.register('/sw.js')
+      .then(() => { try { localStorage.removeItem('bfm.swerr') } catch { /* ignore */ } })
+      .catch(e => { try { localStorage.setItem('bfm.swerr', String(e)) } catch { /* ignore */ } })
     navigator.serviceWorker.ready.then(precache).catch(() => {})
   }, [])
   useEffect(() => {
