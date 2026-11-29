@@ -12,6 +12,7 @@ const SW: Record<string, string> = {
   'You are offline. New entries are saved on this phone and uploaded when you reconnect.': 'Huna mtandao. Rekodi mpya zinahifadhiwa kwenye simu hii na zitatumwa mtandao ukirudi.',
   'Waiting to upload: {n}.': 'Zinazosubiri kutumwa: {n}.',
   // sign in and server messages
+  'Broiler farm manager': 'Msimamizi wa shamba la kuku wa nyama',
   'Sign in with your name and the farm access code.': 'Ingia kwa jina lako na msimbo wa shamba.',
   'Your name': 'Jina lako', 'Access code': 'Msimbo wa kuingia', 'Sign in': 'Ingia', 'Sign out': 'Toka',
   'Wrong access code.': 'Msimbo si sahihi.', 'Enter your name.': 'Andika jina lako.',

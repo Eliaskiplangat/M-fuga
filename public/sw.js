@@ -25,7 +25,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch (_) { /* not JSON */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'Broiler Farm', {
+  e.waitUntil(self.registration.showNotification(d.title || 'M-fuga', {
     body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/' },
   }))
 })

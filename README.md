@@ -1,4 +1,6 @@
-# Broiler Farm Manager
+# M-fuga
+
+*M-fuga* comes from *kufuga*, Swahili for "to rear animals", with the "M-" for mobile, as in M-Pesa. It is a broiler farm manager built for people who keep records on a phone.
 
 A mobile-friendly web app for running a broiler (meat chicken) farm. Record each batch from the day the chicks arrive to the day the last bird is sold. See costs, deaths, growth, feed conversion, vaccinations and profit at a glance, and download everything as Excel or PDF.
 
@@ -164,8 +166,9 @@ src/
     push.ts              Turning phone alerts on and off
     i18n.ts              English and Kiswahili text
     useLang.ts           Language hook for the interface
+    brand.ts             The app name and tagline
   styles.css             Theme and layout (60% neutral, 30% green, 10% amber)
-public/                  Web manifest, app icons and service worker (sw.js)
+public/                  Web manifest, app icons (a hen) and service worker (sw.js)
 netlify/functions/       Daily vaccination alert sender (scheduled function)
 docs/ANDROID.md          Building an Android app with Capacitor
 capacitor.config.ts      Capacitor settings

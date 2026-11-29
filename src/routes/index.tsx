@@ -3,6 +3,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { compareData, createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me, updateBatch, updateEntry } from '../api'
 import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, stats, type Batch, type Entry, type Field } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
+import { APP_NAME, APP_TAGLINE } from '../lib/brand'
 import { getLang, initLang, setLang, tr } from '../lib/i18n'
 import { useLang } from '../lib/useLang'
 import { isOffline, parsePending, pendingRaw, readCache, removePending, saveCache, saveEntry, subscribe, syncPending, updatePending, type NewEntry } from '../lib/offline'
@@ -139,7 +140,7 @@ function App() {
   return (
     <div className="app">
       <nav className="nav" aria-label="Main">
-        <div className="brand">Broiler Farm</div>
+        <div className="brand">{APP_NAME}</div>
         {GROUPS.map(g => (
           <button key={g.id} className={g.id === group.id ? 'on' : ''} onClick={() => go(g.id)} aria-current={g.id === group.id ? 'page' : undefined}>
             <Icon n={g.id} /><span>{tr(g.label)}</span>
@@ -194,7 +195,8 @@ function Login() {
   return (
     <div className="login"><form className="card" onSubmit={submit}>
       <div className="langbar"><LangToggle /></div>
-      <h1>Broiler Farm</h1>
+      <h1>{APP_NAME}</h1>
+      <p style={{ margin: '2px 0 10px', fontWeight: 600, color: 'var(--g)' }}>{tr(APP_TAGLINE)}</p>
       <p className="mut">{tr('Sign in with your name and the farm access code.')}</p>
       <label>{tr('Your name')}<input name="name" required autoComplete="name" /></label>
       <label style={{ marginTop: 10 }}>{tr('Access code')}<input name="code" type="password" required /></label>
