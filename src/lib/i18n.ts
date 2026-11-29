@@ -50,6 +50,11 @@ const SW: Record<string, string> = {
   'Day {n}, started {date}, {p}-phase feeding': 'Siku ya {n}, ilianza {date}, kulisha kwa hatua {p}',
   'Deaths are above 5% of chicks. Check brooding temperature, water and ventilation, and talk to a vet.': 'Vifo vimezidi 5% ya vifaranga. Angalia joto la kuatamia, maji na hewa, na uongee na daktari wa mifugo.',
   'Where the money went': 'Pesa zilikoenda', 'Chicks': 'Vifaranga', 'Medicine': 'Dawa', 'Other': 'Nyinginezo',
+  // offline status
+  'Offline mode': 'Hali ya bila mtandao', 'Checking...': 'Inakagua...', 'Ready for offline use': 'Tayari kutumika bila mtandao',
+  'Offline mode is not available in this browser.': 'Hali ya bila mtandao haipatikani kwenye kivinjari hiki.',
+  'Not ready yet. Stay connected, tap the button, then close and reopen the app.': 'Bado haijawa tayari. Kaa kwenye mtandao, bonyeza kitufe, kisha ifunge programu na uifungue tena.',
+  'Prepare for offline use': 'Andaa kutumika bila mtandao',
   // harvest window and closing
   'closed': 'imefungwa', 'Harvest window': 'Wakati wa kuvuna', 'Close this batch': 'Funga kundi hili', 'Close batch': 'Funga kundi',
   'Reopen batch': 'Fungua tena kundi', 'Batch closed': 'Kundi limefungwa', 'Batch reopened': 'Kundi limefunguliwa tena',

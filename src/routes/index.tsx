@@ -81,6 +81,43 @@ const useOnline = () => useSyncExternalStore(
   cb => { addEventListener('online', cb); addEventListener('offline', cb); return () => { removeEventListener('online', cb); removeEventListener('offline', cb) } },
   () => navigator.onLine, () => true)
 
+function precache(reg: ServiceWorkerRegistration) {
+  const urls = performance.getEntriesByType('resource').map(e => e.name)
+    .filter(u => u.startsWith(location.origin) && !u.includes('/_serverFn'))
+  reg.active?.postMessage({ type: 'precache', urls: [location.origin + '/', ...urls] })
+}
+
+function OfflineStatus() {
+  const [state, setState] = useState<'checking' | 'ready' | 'notready' | 'unsupported'>('checking')
+  const check = async () => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window)) return setState('unsupported')
+    const page = await caches.match('/', { ignoreSearch: true })
+    const script = performance.getEntriesByType('resource').map(e => e.name).find(u => /\/assets\/.*\.js$/.test(u))
+    const code = script ? await caches.match(script) : undefined
+    setState(navigator.serviceWorker.controller && page && code ? 'ready' : 'notready')
+  }
+  useEffect(() => { check() }, [])
+  const prepare = async () => {
+    setState('checking')
+    try { precache(await navigator.serviceWorker.ready) } catch { /* ignore */ }
+    setTimeout(check, 2500)
+  }
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 8 }}>{tr('Offline mode')}</h2>
+      {state === 'checking' && <p className="mut" style={{ margin: 0 }}>{tr('Checking...')}</p>}
+      {state === 'ready' && <span className="chip">{tr('Ready for offline use')}</span>}
+      {state === 'unsupported' && <p className="mut" style={{ margin: 0 }}>{tr('Offline mode is not available in this browser.')}</p>}
+      {state === 'notready' && (
+        <>
+          <p className="mut">{tr('Not ready yet. Stay connected, tap the button, then close and reopen the app.')}</p>
+          <button className="btn sm" onClick={prepare}>{tr('Prepare for offline use')}</button>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Icon({ n }: { n: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[n].map((d, i) => <path key={i} d={d} />)}</svg>
 }
@@ -134,11 +171,7 @@ function App() {
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
     navigator.serviceWorker.register('/sw.js').catch(() => {})
-    navigator.serviceWorker.ready.then(reg => {
-      const urls = performance.getEntriesByType('resource').map(e => e.name)
-        .filter(u => u.startsWith(location.origin) && !u.includes('/_serverFn'))
-      reg.active?.postMessage({ type: 'precache', urls: [location.origin + '/', ...urls] })
-    }).catch(() => {})
+    navigator.serviceWorker.ready.then(precache).catch(() => {})
   }, [])
   useEffect(() => {
     const go = () => syncPending().then(n => {
@@ -702,6 +735,7 @@ function More({ user, b, es }: { user: string; b: Batch | null; es: Entry[] }) {
         <h2 style={{ marginBottom: 10 }}>{tr('Language')}</h2>
         <LangToggle />
       </div>
+      <OfflineStatus />
       <div className="card">
         <h2 style={{ marginBottom: 8 }}>{tr('Vaccination alerts')}</h2>
         <p className="mut">{tr('Get a phone alert each morning when a vaccination is due, even when the app is closed.')}</p>
