@@ -17,6 +17,8 @@ const SW: Record<string, string> = {
   'Your name': 'Jina lako', 'Access code': 'Msimbo wa kuingia', 'Sign in': 'Ingia', 'Sign out': 'Toka',
   'Wrong access code.': 'Msimbo si sahihi.', 'Enter your name.': 'Andika jina lako.',
   'Please sign in again.': 'Tafadhali ingia tena.', 'Enter the number of chicks.': 'Andika idadi ya vifaranga.',
+  'No internet connection.': 'Hakuna mtandao.',
+  'You need an internet connection to sign in. After that, the app works offline.': 'Unahitaji mtandao ili kuingia. Baada ya hapo, programu inafanya kazi bila mtandao.',
   'Notifications were not allowed.': 'Arifa hazikuruhusiwa.',
   'Phone alerts are not set up on the server yet.': 'Arifa za simu bado hazijawekwa kwenye seva.',
   // batches

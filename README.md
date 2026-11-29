@@ -178,7 +178,7 @@ vite.config.ts           Vite and TanStack Start setup
 
 ## Offline use: what works and what doesn't
 
-- **Works offline:** opening the app, viewing the last data you loaded, adding entries and marking vaccinations given.
+- **Works offline:** opening the app, viewing the last data you loaded, adding entries and marking vaccinations given. This needs one visit with internet first: open the installed app online, sign in, wait for it to load, then close and reopen it once. After that it opens without signal.
 - **Needs a connection:** signing in, creating or deleting batches, deleting saved entries, and downloading exports the first time.
 - Entries made offline show a "Waiting to upload" tag and upload automatically when the phone is online and the app is open.
 - Phone alerts come from the server, so they arrive even when the app is closed (see above).

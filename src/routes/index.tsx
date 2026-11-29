@@ -73,7 +73,7 @@ function useAction() {
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<unknown>) => {
     setErr(''); setBusy(true)
-    try { await fn(); await router.invalidate() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await fn(); await router.invalidate() } catch (e) { setErr(isOffline(e) ? 'No internet connection.' : (e as Error).message) } finally { setBusy(false) }
   }
   return { run, err, busy }
 }
@@ -105,18 +105,40 @@ function LangToggle() {
 }
 
 function App() {
-  const d = Route.useLoaderData()
-  const { tab, sub } = Route.useSearch()
+  const d0 = Route.useLoaderData()
+  const { b: bParam, tab, sub } = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
   const online = useOnline()
   useLang()
   const praw = useSyncExternalStore(subscribe, pendingRaw, () => '[]')
   const [adding, setAdding] = useState(false)
+  const [fallback, setFallback] = useState<Loaded | null>(null)
+  const d = fallback ?? d0
 
   useEffect(() => { initLang() }, [])
+  // Any fresh load of data replaces the saved copy
+  useEffect(() => { setFallback(null) }, [d0])
+  // Opened with no connection: the page saved by the browser can be out of date (or the sign-in page),
+  // so prefer the copy of your farm data that this phone saved last
   useEffect(() => {
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    if (navigator.onLine) return
+    const c = readCache<Loaded>(bParam ?? 'default') ?? readCache<Loaded>('default')
+    if (c?.user) setFallback({ ...c, offline: true })
+  }, [])
+  useEffect(() => {
+    const back = () => { if (fallback) { setFallback(null); router.invalidate() } }
+    addEventListener('online', back)
+    return () => removeEventListener('online', back)
+  }, [fallback, router])
+  useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+    navigator.serviceWorker.ready.then(reg => {
+      const urls = performance.getEntriesByType('resource').map(e => e.name)
+        .filter(u => u.startsWith(location.origin) && !u.includes('/_serverFn'))
+      reg.active?.postMessage({ type: 'precache', urls: [location.origin + '/', ...urls] })
+    }).catch(() => {})
   }, [])
   useEffect(() => {
     const go = () => syncPending().then(n => {
@@ -185,6 +207,7 @@ function App() {
 
 function Login() {
   const { run, err, busy } = useAction()
+  const online = useOnline()
   useLang()
   useEffect(() => { initLang() }, [])
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -201,6 +224,7 @@ function Login() {
       <label>{tr('Your name')}<input name="name" required autoComplete="name" /></label>
       <label style={{ marginTop: 10 }}>{tr('Access code')}<input name="code" type="password" required /></label>
       {err && <p className="err" style={{ marginTop: 10 }}>{tr(err)}</p>}
+      {!online && <p className="mut" style={{ marginTop: 10 }}>{tr('You need an internet connection to sign in. After that, the app works offline.')}</p>}
       <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy}>{tr('Sign in')}</button>
     </form></div>
   )
