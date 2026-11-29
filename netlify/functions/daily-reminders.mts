@@ -1,4 +1,4 @@
-// Runs once a day on Netlify (08:00 Nairobi time) and sends vaccination alerts to every phone that turned alerts on.
+// Runs once a day on Netlify (08:00 Nairobi time). Each person gets alerts for their own batches only.
 import type { Config } from '@netlify/functions'
 import webpush from 'web-push'
 import { createClient } from '@libsql/client/web'
@@ -13,19 +13,24 @@ export default async () => {
   webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:admin@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
   const db = createClient({ url: TURSO_URL, authToken: TURSO_TOKEN })
 
-  const batches = (await db.execute('SELECT * FROM batches')).rows as unknown as Batch[]
-  const due: Due[] = []
+  const batches = (await db.execute('SELECT * FROM batches WHERE owner_id IS NOT NULL')).rows as unknown as (Batch & { owner_id: string })[]
+  const dueByUser = new Map<string, Due[]>()
   for (const b of batches) {
     const es = (await db.execute({ sql: 'SELECT * FROM entries WHERE batch_id=?', args: [b.id] })).rows as unknown as Entry[]
     if (stats(b, es).alive <= 0) continue
     for (const r of reminders(b, es)) {
-      if (r.diff >= -7 && r.diff <= 1) due.push({ name: r.name, batch: b.name, diff: r.diff })
+      if (r.diff < -7 || r.diff > 1) continue
+      const list = dueByUser.get(String(b.owner_id)) ?? []
+      list.push({ name: r.name, batch: b.name, diff: r.diff })
+      dueByUser.set(String(b.owner_id), list)
     }
   }
-  if (!due.length) { console.log('Nothing due today.'); return }
+  if (!dueByUser.size) { console.log('Nothing due today.'); return }
 
-  const subs = (await db.execute('SELECT * FROM push_subs')).rows
+  const subs = (await db.execute('SELECT * FROM push_subs WHERE user_id IS NOT NULL')).rows
   for (const sub of subs) {
+    const due = dueByUser.get(String(sub.user_id))
+    if (!due?.length) continue
     const lang: Lang = sub.lang === 'sw' ? 'sw' : 'en'
     const when = (d: Due) => d.diff === 0 ? translate(lang, 'Due today') : d.diff === 1 ? translate(lang, 'Due tomorrow')
       : translate(lang, d.diff === -1 ? '{n} day overdue' : '{n} days overdue', { n: -d.diff })

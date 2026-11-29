@@ -20,11 +20,18 @@ export async function db() {
       `CREATE INDEX IF NOT EXISTS entries_batch ON entries(batch_id)`,
       `CREATE TABLE IF NOT EXISTS push_subs(
         endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, lang TEXT DEFAULT 'en', who TEXT DEFAULT '')`,
+      `CREATE TABLE IF NOT EXISTS users(
+        id TEXT PRIMARY KEY, name TEXT, ident TEXT UNIQUE, pw TEXT, v INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0, created TEXT)`,
+      `CREATE TABLE IF NOT EXISTS auth_throttle(id TEXT PRIMARY KEY, fails INTEGER, first_at INTEGER)`,
     ])
-    // Added later for feed conversion ratio. Fails harmlessly if the column already exists.
-    await c.execute('ALTER TABLE batches ADD COLUMN bag_kg REAL DEFAULT 50').catch(() => {})
-    // Date the batch was closed (empty while the batch is still open)
-    await c.execute('ALTER TABLE batches ADD COLUMN closed_at TEXT').catch(() => {})
+    // Columns added in later versions. Each fails harmlessly if it already exists.
+    for (const sql of [
+      'ALTER TABLE batches ADD COLUMN bag_kg REAL DEFAULT 50',
+      'ALTER TABLE batches ADD COLUMN closed_at TEXT',
+      'ALTER TABLE batches ADD COLUMN owner_id TEXT',
+      'ALTER TABLE push_subs ADD COLUMN user_id TEXT',
+    ]) await c.execute(sql).catch(() => {})
+    await c.execute('CREATE INDEX IF NOT EXISTS batches_owner ON batches(owner_id)')
   })()
   await ready
   return c

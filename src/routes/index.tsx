@@ -1,12 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { closeBatch, compareData, createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me, reopenBatch, updateBatch, updateEntry } from '../api'
+import { authInfo, changePassword, closeBatch, compareData, createBatch, deleteBatch, deleteEntry, getBatch, listAccounts, listBatches, logout, me, reopenBatch, resetPassword, signIn, signUp, updateBatch, updateEntry } from '../api'
 import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, stats, type Batch, type Entry, type Field } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
 import { APP_NAME, APP_TAGLINE } from '../lib/brand'
 import { getLang, initLang, setLang, tr } from '../lib/i18n'
 import { useLang } from '../lib/useLang'
-import { isOffline, parsePending, pendingRaw, readCache, removePending, saveCache, saveEntry, subscribe, syncPending, updatePending, type NewEntry } from '../lib/offline'
+import { clearLocal, isOffline, parsePending, pendingRaw, readCache, rememberUser, removePending, saveCache, saveEntry, subscribe, syncPending, updatePending, type NewEntry } from '../lib/offline'
 import { disablePush, enablePush, pushSupported, refreshPush } from '../lib/push'
 
 const GROUPS: { id: string; label: string; subs: [string, string][] }[] = [
@@ -30,7 +30,8 @@ const today = () => new Date().toISOString().slice(0, 10)
 const toast = (m: string) => window.dispatchEvent(new CustomEvent('toast', { detail: m }))
 const QUEUED = 'Saved on this phone. It will upload when you are back online.'
 
-type Loaded = { user: string | null; batches: Batch[]; data: { batch: Batch | null; entries: Entry[] } | null; offline: boolean }
+type User = { id: string; name: string; admin: boolean }
+type Loaded = { user: User | null; batches: Batch[]; data: { batch: Batch | null; entries: Entry[] } | null; offline: boolean }
 
 async function fetchAll(b?: string): Promise<Loaded> {
   const user = await me()
@@ -205,7 +206,7 @@ function App() {
   const batch = d.data?.batch ?? null
   const pend = parsePending(praw).filter(p => p.batch_id === batch?.id).map(p => ({
     id: p.id, batch_id: p.batch_id, kind: p.kind, date: p.date, label: p.label ?? '', qty: p.qty ?? 0,
-    amount: p.amount ?? 0, note: p.note ?? '', by: user, pending: true })) as Entry[]
+    amount: p.amount ?? 0, note: p.note ?? '', by: user.name, pending: true })) as Entry[]
   const entries = [...pend, ...(d.data?.entries ?? [])]
   const group = GROUPS.find(g => g.id === tab) ?? GROUPS[0]
   const kind = group.subs.find(s => s[0] === sub)?.[0] ?? group.subs[0]?.[0]
@@ -260,24 +261,41 @@ function App() {
 function Login() {
   const { run, err, busy } = useAction()
   const online = useOnline()
+  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [needsCode, setNeedsCode] = useState(false)
   useLang()
   useEffect(() => { initLang() }, [])
+  useEffect(() => { authInfo().then(i => setNeedsCode(i.needsCode)).catch(() => {}) }, [])
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    run(() => login({ data: { name: String(f.get('name')), code: String(f.get('code')) } }))
+    const ident = String(f.get('ident')), password = String(f.get('password'))
+    run(async () => {
+      const u = mode === 'in'
+        ? await signIn({ data: { ident, password } })
+        : await signUp({ data: { name: String(f.get('name')), ident, password, code: String(f.get('code') ?? '') } })
+      rememberUser(u.id)
+    })
   }
   return (
-    <div className="login"><form className="card" onSubmit={submit}>
+    <div className="login"><form className="card" onSubmit={submit} key={mode}>
       <div className="langbar"><LangToggle /></div>
       <h1>{APP_NAME}</h1>
-      <p style={{ margin: '2px 0 10px', fontWeight: 600, color: 'var(--g)' }}>{tr(APP_TAGLINE)}</p>
-      <p className="mut">{tr('Sign in with your name and the farm access code.')}</p>
-      <label>{tr('Your name')}<input name="name" required autoComplete="name" /></label>
-      <label style={{ marginTop: 10 }}>{tr('Access code')}<input name="code" type="password" required /></label>
+      <p style={{ margin: '2px 0 12px', fontWeight: 600, color: 'var(--g)' }}>{tr(APP_TAGLINE)}</p>
+      <div className="seg" role="tablist">
+        <button type="button" role="tab" aria-selected={mode === 'in'} className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>{tr('Sign in')}</button>
+        <button type="button" role="tab" aria-selected={mode === 'up'} className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>{tr('Create account')}</button>
+      </div>
+      <p className="mut">{tr(mode === 'in' ? 'Sign in with your email or phone number and password.' : 'Create your own account. Your records stay private to you.')}</p>
+      {mode === 'up' && <label style={{ marginBottom: 10 }}>{tr('Your name')}<input name="name" required autoComplete="name" /></label>}
+      <label>{tr('Email or phone number')}<input name="ident" required autoComplete="username" autoCapitalize="none" /></label>
+      <label style={{ marginTop: 10 }}>{tr('Password')}
+        <input name="password" type="password" required minLength={mode === 'up' ? 8 : undefined} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></label>
+      {mode === 'up' && <small>{tr('At least 8 characters')}</small>}
+      {mode === 'up' && needsCode && <label style={{ marginTop: 10 }}>{tr('Invitation code')}<input name="code" required autoCapitalize="none" /></label>}
       {err && <p className="err" style={{ marginTop: 10 }}>{tr(err)}</p>}
       {!online && <p className="mut" style={{ marginTop: 10 }}>{tr('You need an internet connection to sign in. After that, the app works offline.')}</p>}
-      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy}>{tr('Sign in')}</button>
+      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy}>{tr(mode === 'in' ? 'Sign in' : 'Create account')}</button>
     </form></div>
   )
 }
@@ -741,15 +759,78 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
   )
 }
 
-function More({ user, b, es }: { user: string; b: Batch | null; es: Entry[] }) {
+function ChangePassword() {
+  const { run, err, busy } = useAction()
+  const [open, setOpen] = useState(false)
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget), form = e.currentTarget
+    run(async () => { await changePassword({ data: { current: String(f.get('current')), next: String(f.get('next')) } }); toast(tr('Password changed')); form.reset(); setOpen(false) })
+  }
+  return (
+    <div className="card">
+      <div className="sec-head" style={{ marginBottom: open ? 10 : 0 }}>
+        <h2>{tr('Change password')}</h2>
+        <button className="btn sm" onClick={() => setOpen(o => !o)} aria-expanded={open}>{tr(open ? 'Close' : 'Edit')}</button>
+      </div>
+      <div className={`collapse ${open ? 'open' : ''}`}><div>
+        <form onSubmit={submit}>
+          <div className="grid">
+            <label>{tr('Current password')}<input name="current" type="password" required autoComplete="current-password" /></label>
+            <label>{tr('New password')}<input name="next" type="password" required minLength={8} autoComplete="new-password" /></label>
+          </div>
+          <small>{tr('At least 8 characters')}. {tr('Changing it signs you out on other phones.')}</small>
+          {err && <p className="err" style={{ marginTop: 8 }}>{tr(err)}</p>}
+          <button className="btn primary block" style={{ marginTop: 12 }} disabled={busy}>{tr('Save changes')}</button>
+        </form>
+      </div></div>
+    </div>
+  )
+}
+
+function AdminAccounts() {
+  type Row = { id: string; name: string; ident: string; created: string; n: number }
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [temp, setTemp] = useState<{ name: string; pw: string } | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { listAccounts().then(setRows).catch(e => setErr((e as Error).message)) }, [])
+  const reset = async (r: Row) => {
+    if (!confirm(tr('Reset the password for {name}?', { name: r.name }))) return
+    setErr('')
+    try { setTemp({ name: r.name, pw: (await resetPassword({ data: r.id })).temp }) } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 4 }}>{tr('Accounts')}{rows && <small style={{ fontWeight: 400 }}> ({rows.length})</small>}</h2>
+      <p className="mut">{tr('Only you can see this list. Use it to help someone who forgot their password.')}</p>
+      {temp && <div className="warn">{tr('Temporary password for {name}: {pw}. Tell them, and ask them to change it from More.', { name: temp.name, pw: temp.pw })}</div>}
+      {err && <p className="err">{tr(err)}</p>}
+      {!rows && !err && <p className="mut">{tr('Loading...')}</p>}
+      {rows?.map(r => (
+        <div className="row" key={r.id}>
+          <div><b>{r.name}</b><small>{r.ident}, {tr('Joined {date}', { date: r.created })}, {tr('{n} batches', { n: r.n })}</small></div>
+          <button className="btn sm" onClick={() => reset(r)}>{tr('Reset password')}</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function More({ user, b, es }: { user: User; b: Batch | null; es: Entry[] }) {
   const { run, err } = useAction()
   const router = useRouter()
+  const waiting = parsePending(useSyncExternalStore(subscribe, pendingRaw, () => '[]')).length
+  const signOut = () => {
+    if (waiting && !confirm(tr('You have {n} entries waiting to upload. Signing out deletes them. Sign out anyway?', { n: waiting }))) return
+    run(async () => { await logout(); clearLocal() })
+  }
   return (
     <>
       <div className="card">
-        <p>{tr('Signed in as {name}', { name: user })}</p>
-        <button className="btn sm" onClick={() => run(() => logout())}>{tr('Sign out')}</button>
+        <p>{tr('Signed in as {name}', { name: user.name })}</p>
+        <button className="btn sm" onClick={signOut}>{tr('Sign out')}</button>
       </div>
+      <ChangePassword />
       <div className="card">
         <h2 style={{ marginBottom: 10 }}>{tr('Language')}</h2>
         <LangToggle />
@@ -776,6 +857,7 @@ function More({ user, b, es }: { user: string; b: Batch | null; es: Entry[] }) {
           <button className="btn danger" onClick={() => confirm(tr('Delete this batch and all its records?')) && run(async () => { await deleteBatch({ data: b.id }); router.navigate({ to: '/', search: { tab: 'home' } }) })}>{tr('Delete this batch')}</button>
         </div>
       )}
+      {user.admin && <AdminAccounts />}
     </>
   )
 }

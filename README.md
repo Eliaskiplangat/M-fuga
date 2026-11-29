@@ -25,7 +25,7 @@ It is built with [TanStack Start](https://tanstack.com/start) (React and server 
 - A cost breakdown showing where the money went.
 
 **Sharing and devices**
-- Several people can use the same farm. Each signs in with their own name and a shared access code, and every entry shows who added it.
+- **Separate accounts.** Anyone can create an account with an email or phone number and a password. Each account sees only its own batches, so one M-fuga site can serve many farmers. Sign-up can require an invitation code.
 - Bottom navigation on phones, a sidebar on larger screens, and light and dark themes.
 - Works offline. The app opens without signal, shows the last data it loaded, and saves new entries on the phone to upload when the connection returns.
 - Download any batch as an Excel workbook or a PDF report.
@@ -46,7 +46,9 @@ Open it once with internet so it can save itself for offline use.
 
 ### Sharing with workers or family
 
-Send them the site address and the farm access code. They install it the same way and sign in with their own name and the code. If someone leaves, change `FARM_CODE` in Netlify and redeploy. Everyone then signs in again with the new code.
+Send them the site address, and the invitation code if you use one. They install the app the same way, tap **Create account**, and start their own batches. Nobody can see anyone else's records.
+
+An account holds one farm. If a worker helps on your farm, they currently use your login. Separate worker logins for one farm are on the list of ideas below.
 
 An Android app file (APK) is also possible. See [docs/ANDROID.md](docs/ANDROID.md).
 
@@ -98,7 +100,9 @@ With `TURSO_URL` and `TURSO_TOKEN` left blank, data is stored in a local `farm.d
 
 | Variable | Purpose |
 |---|---|
-| `FARM_CODE` | The shared access code people type to sign in. |
+| `ADMIN_LOGIN` | The owner's email or phone number. Signing up with it makes that account the admin, and hands it any batches saved before accounts existed. |
+| `SIGNUP_CODE` | An invitation code people must enter to create an account. If blank, the old `FARM_CODE` is used. Leave both blank, or set `SIGNUP_OPEN=true`, to let anyone sign up. |
+| `SIGNUP_OPEN` | Set to `true` to allow public sign-up without a code. |
 | `SESSION_SECRET` | Long random text used to sign login cookies. Generate one with `openssl rand -base64 32`. |
 | `TURSO_URL` | Your Turso database URL, like `libsql://your-db-name.turso.io`. |
 | `TURSO_TOKEN` | Your Turso access token. |
@@ -125,12 +129,25 @@ The app creates and updates its tables automatically the first time it runs.
 1. Push this repository to GitHub (a private repository is safer for a farm app).
 2. On Netlify, choose **Add new site, Import an existing project** and select the repository.
 3. The build settings come from `netlify.toml`, so leave them as they are.
-4. Under **Site configuration, Environment variables**, add `FARM_CODE`, `SESSION_SECRET`, `TURSO_URL` and `TURSO_TOKEN`. Mark the secrets as secret.
+4. Under **Site configuration, Environment variables**, add `SESSION_SECRET`, `TURSO_URL`, `TURSO_TOKEN`, `ADMIN_LOGIN` and `SIGNUP_CODE`. Mark the secrets as secret.
 5. Deploy. Every `git push` to the main branch redeploys the site automatically.
 
 **Powered by Netlify badge:** new public projects on the Free plan show a small badge in the bottom-right corner. To hide it, go to **Project configuration, General, Powered by Netlify badge** and turn it off.
 
 Netlify's free plan has a monthly credit allowance. One farm's usage should stay well under it, but check the dashboard if the site ever pauses.
+
+## Accounts and sign-up
+
+Everyone creates their own account with an email or phone number and a password (at least 8 characters). Kenyan numbers like `0712 345 678` and `+254 712 345 678` are treated as the same number.
+
+**First-time setup of the owner account**
+1. In Netlify, set `ADMIN_LOGIN` to your own email or phone number, and `SIGNUP_CODE` to an invitation code only you know. Redeploy.
+2. Open the site and tap **Create account**. Use exactly the email or number you set as `ADMIN_LOGIN`, and enter the invitation code.
+3. That account is the admin and now owns every batch you saved before accounts existed. Until you do this, those older batches are hidden from everyone, so do it before you share the link.
+
+**Letting other people in:** send them the site address and the invitation code. To close sign-up again, change `SIGNUP_CODE`.
+
+**Passwords:** people can change their own under **More, Change password**, which signs them out on other phones. A forgotten password is reset by the admin under **More, Accounts**.
 
 ## Phone alerts while the app is closed
 
@@ -190,7 +207,9 @@ vite.config.ts           Vite and TanStack Start setup
 
 | Problem | What to do |
 |---|---|
-| Wrong access code | Check `FARM_CODE` in Netlify (or `.env` locally) has no quotes or spaces, then redeploy or restart. |
+| Cannot sign up: wrong invitation code | Check `SIGNUP_CODE` (or `FARM_CODE`) in Netlify has no quotes or spaces, then redeploy. |
+| Someone forgot their password | The admin opens **More, Accounts** and taps **Reset password**, then gives them the temporary password. |
+| Too many tries | After 5 wrong passwords an account waits 15 minutes before trying again. |
 | Local changes to `.env` not picked up | Stop `npm run dev` and start it again. |
 | Data missing after deploying | Make sure `TURSO_URL` and `TURSO_TOKEN` are set in Netlify. Without them the app uses a temporary local file. |
 | Site shows an old version on a phone | Close and reopen the app once or twice so the service worker picks up the new version. |
@@ -200,13 +219,16 @@ vite.config.ts           Vite and TanStack Start setup
 
 ## Security notes
 
-- Everyone who knows `FARM_CODE` can see and change all farm data. Share it only with people you trust.
+- Each account sees only its own batches. Passwords are stored as salted scrypt hashes, never as text, and nobody, including the admin, can read them.
+- There is no email reset, because the app does not send email. The admin resets passwords instead, so keep your own password safe and use a phone number or email you can still reach.
+- The invitation code is the only thing stopping strangers from creating accounts. Change `SIGNUP_CODE` in Netlify if it leaks. Existing accounts keep working.
+- The admin can see who has an account and how many batches each has, but not their records.
 - Keep `SESSION_SECRET` and `TURSO_TOKEN` private. If either leaks, generate a new one and update Netlify.
 - Download an Excel copy of each batch when it finishes, as a record outside the database.
 
 ## Ideas for later
 
-- Separate owner and worker accounts
+- Worker logins that share one farm, with owner and worker roles
 - Charts comparing batches
 - Alerts for low feed or unusual deaths
 - Sharing a read-only report link with a buyer or lender
