@@ -31,7 +31,7 @@ export default async () => {
   for (const sub of subs) {
     const due = dueByUser.get(String(sub.user_id))
     if (!due?.length) continue
-    const lang: Lang = sub.lang === 'sw' ? 'sw' : 'en'
+    const lang: Lang = 'en'
     const when = (d: Due) => d.diff === 0 ? translate(lang, 'Due today') : d.diff === 1 ? translate(lang, 'Due tomorrow')
       : translate(lang, d.diff === -1 ? '{n} day overdue' : '{n} days overdue', { n: -d.diff })
     const body = due.map(d => `${translate(lang, d.name)} (${d.batch}): ${when(d)}`).join('\n')

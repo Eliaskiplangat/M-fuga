@@ -4,8 +4,7 @@ import { authInfo, changePassword, closeBatch, compareData, createBatch, deleteB
 import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, stats, type Batch, type Entry, type Field } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
 import { APP_NAME, APP_TAGLINE } from '../lib/brand'
-import { getLang, initLang, setLang, tr } from '../lib/i18n'
-import { useLang } from '../lib/useLang'
+import { tr } from '../lib/i18n'
 import { clearLocal, isOffline, parsePending, pendingRaw, readCache, rememberUser, removePending, saveCache, saveEntry, subscribe, syncPending, updatePending, type NewEntry } from '../lib/offline'
 import { disablePush, enablePush, pushSupported, refreshPush } from '../lib/push'
 
@@ -149,29 +148,17 @@ function Toast() {
   }, [])
   return m ? <div className="toast" role="status">{m}</div> : null
 }
-function LangToggle() {
-  const lang = useLang()
-  return (
-    <div className="seg" style={{ marginBottom: 0 }} role="group" aria-label="Language">
-      <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
-      <button className={lang === 'sw' ? 'on' : ''} onClick={() => setLang('sw')}>Kiswahili</button>
-    </div>
-  )
-}
-
 function App() {
   const d0 = Route.useLoaderData()
   const { b: bParam, tab, sub } = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
   const online = useOnline()
-  useLang()
   const praw = useSyncExternalStore(subscribe, pendingRaw, () => '[]')
   const [adding, setAdding] = useState(false)
   const [fallback, setFallback] = useState<Loaded | null>(null)
   const d = fallback ?? d0
 
-  useEffect(() => { initLang() }, [])
   // Any fresh load of data replaces the saved copy
   useEffect(() => { setFallback(null) }, [d0])
   // Opened with no connection: the page saved by the browser can be out of date (or the sign-in page),
@@ -263,8 +250,6 @@ function Login() {
   const online = useOnline()
   const [mode, setMode] = useState<'in' | 'up'>('in')
   const [needsCode, setNeedsCode] = useState(false)
-  useLang()
-  useEffect(() => { initLang() }, [])
   useEffect(() => { authInfo().then(i => setNeedsCode(i.needsCode)).catch(() => {}) }, [])
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -279,7 +264,6 @@ function Login() {
   }
   return (
     <div className="login"><form className="card" onSubmit={submit} key={mode}>
-      <div className="langbar"><LangToggle /></div>
       <h1>{APP_NAME}</h1>
       <p style={{ margin: '2px 0 12px', fontWeight: 600, color: 'var(--g)' }}>{tr(APP_TAGLINE)}</p>
       <div className="seg" role="tablist">
@@ -372,15 +356,14 @@ function EditBatch({ b }: { b: Batch }) {
 }
 
 function AlertsButton() {
-  const lang = useLang()
   const [state, setState] = useState<'none' | 'off' | 'on' | 'denied'>('none')
   const [err, setErr] = useState('')
   useEffect(() => {
     if (!pushSupported()) return
     if (Notification.permission === 'denied') { setState('denied'); return }
-    refreshPush(getLang()).then(on => setState(on ? 'on' : 'off')).catch(() => {})
-  }, [lang])
-  const turnOn = async () => { setErr(''); try { await enablePush(getLang()); setState('on') } catch (e) { setErr((e as Error).message) } }
+    refreshPush('en').then(on => setState(on ? 'on' : 'off')).catch(() => {})
+  }, [])
+  const turnOn = async () => { setErr(''); try { await enablePush('en'); setState('on') } catch (e) { setErr((e as Error).message) } }
   const turnOff = async () => { setErr(''); try { await disablePush(); setState('off') } catch (e) { setErr((e as Error).message) } }
   if (state === 'none') return null
   if (state === 'denied') return <small>{tr('Alerts are blocked in your browser settings.')}</small>
@@ -831,10 +814,6 @@ function More({ user, b, es }: { user: User; b: Batch | null; es: Entry[] }) {
         <button className="btn sm" onClick={signOut}>{tr('Sign out')}</button>
       </div>
       <ChangePassword />
-      <div className="card">
-        <h2 style={{ marginBottom: 10 }}>{tr('Language')}</h2>
-        <LangToggle />
-      </div>
       <OfflineStatus />
       <div className="card">
         <h2 style={{ marginBottom: 8 }}>{tr('Vaccination alerts')}</h2>

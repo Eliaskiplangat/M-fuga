@@ -30,7 +30,6 @@ It is built with [TanStack Start](https://tanstack.com/start) (React and server 
 - Works offline. The app opens without signal, shows the last data it loaded, and saves new entries on the phone to upload when the connection returns.
 - Download any batch as an Excel workbook or a PDF report.
 - **Edit entries and batch details** after saving, instead of deleting and re-adding.
-- **English and Kiswahili.** Switch language from the sign-in screen or the More tab. Exports and phone alerts follow the language you chose.
 
 ## Install on a phone
 
@@ -160,7 +159,7 @@ Alerts are optional. Without the keys below, everything else works and the alert
 2. Add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to your `.env` and to **Netlify, Environment variables**, then redeploy.
 3. On each phone, open the installed app, go to **More, Vaccination alerts** and tap **Turn on phone alerts**.
 
-A Netlify scheduled function (`netlify/functions/daily-reminders.mts`) runs every day at 08:00 Nairobi time. It sends one alert per phone listing vaccinations that are due tomorrow, due today, or up to 7 days overdue, in the language chosen on that phone.
+A Netlify scheduled function (`netlify/functions/daily-reminders.mts`) runs every day at 08:00 Nairobi time. It sends one alert per phone listing vaccinations that are due tomorrow, due today, or up to 7 days overdue, .
 
 - Alerts work only on the deployed site, not in `npm run dev`. Scheduled functions run on production deploys.
 - On iPhone, alerts need iOS 16.4 or newer and the app added to the Home Screen.
@@ -183,8 +182,7 @@ src/
     export.ts            Excel and PDF export
     offline.ts           Offline cache and queue of entries waiting to upload
     push.ts              Turning phone alerts on and off
-    i18n.ts              English and Kiswahili text
-    useLang.ts           Language hook for the interface
+    i18n.ts              Fills in {placeholders} in the app's text
     brand.ts             The app name and tagline
   styles.css             Theme and layout (60% neutral, 30% green, 10% amber)
 public/                  Web manifest, app icons (a hen) and service worker (sw.js)
