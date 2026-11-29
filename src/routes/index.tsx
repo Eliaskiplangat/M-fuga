@@ -44,7 +44,7 @@ async function fetchAll(b?: string): Promise<Loaded> {
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>) => ({
     b: typeof s.b === 'string' ? s.b : undefined,
-    tab: typeof s.tab === 'string' ? s.tab : 'home',
+    tab: typeof s.tab === 'string' ? s.tab : undefined,
     sub: typeof s.sub === 'string' ? s.sub : undefined,
   }),
   loaderDeps: ({ search }) => ({ b: search.b }),

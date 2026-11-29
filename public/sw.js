@@ -1,7 +1,7 @@
 // Offline support for M-fuga.
 // The app shell (page, scripts, styles, icons) is saved the moment this worker installs, and refreshed on every visit.
 // Farm data is handled inside the app (a saved copy plus a queue of entries waiting to upload).
-const V = 'bfm-v4'
+const V = 'bfm-v5'
 const EXTRA = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon.png', '/apple-touch-icon.png']
 const OFFLINE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>M-fuga</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#F6F3EA;color:#1F2A1E;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}
@@ -9,12 +9,18 @@ main{max-width:360px}h1{color:#2F5D3A}button{font:inherit;font-weight:600;paddin
 <body><main><h1>M-fuga</h1><p>You are offline, and this phone has not saved the app yet.</p>
 <p>Connect to the internet, open M-fuga once, then try again.</p><button onclick="location.reload()">Try again</button></main></body></html>`
 
+// Chrome refuses to show a saved response that came from a redirect, so hand out a clean copy
+function clean(res) {
+  if (!res || !res.redirected) return res
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers })
+}
+
 async function saveShell() {
   const c = await caches.open(V)
   const res = await fetch('/', { cache: 'reload' })
   if (!res.ok) return
   const html = await res.clone().text()
-  await c.put('/', res)
+  await c.put('/', clean(res))
   const urls = new Set(html.match(/\/assets\/[\w\-.]+\.(?:js|css)/g) || [])
   EXTRA.forEach(u => urls.add(u))
   await Promise.allSettled([...urls].map(u => c.add(u)))
@@ -39,8 +45,8 @@ self.addEventListener('fetch', e => {
         if (res.ok && res.type === 'basic') { const c = await caches.open(V); c.put(u.origin + u.pathname, res.clone()) }
         return res
       } catch (_) {
-        return (await caches.match(u.origin + u.pathname)) || (await caches.match('/', { ignoreSearch: true })) ||
-          new Response(OFFLINE_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+        const hit = (await caches.match(u.origin + u.pathname)) || (await caches.match('/', { ignoreSearch: true }))
+        return hit ? clean(hit) : new Response(OFFLINE_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       }
     })())
     return
