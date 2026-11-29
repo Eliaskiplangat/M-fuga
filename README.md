@@ -16,6 +16,7 @@ It is built with [TanStack Start](https://tanstack.com/start) (React and server 
 - **Vaccines and medicines:** a standard vaccination schedule with due and overdue reminders, one-tap "Mark given", and a log of medicines with their costs.
 - **Phone alerts:** a morning alert on your phone when a vaccination is due, even when the app is closed.
 - **Costs:** water, electricity, labour, bedding, fuel, heating, slaughter and processing, and more.
+- **Harvest window and closing a batch:** a bar shows how close each batch is to the sell window (day 28 to day 42), with a warning once it passes day 42. When the birds are sold, close the batch to lock its final results. Closed batches stop ageing, stop sending vaccination alerts, and can be reopened if you need to correct something.
 - **Butchery tally:** record birds slaughtered and taken to the butchery, then record sales over the following days. The tally shows birds slaughtered, birds sold, birds still at the butchery and the total money received. Sales can be marked dressed (from the butchery) or live.
 
 **Overview**
@@ -58,7 +59,8 @@ An Android app file (APK) is also possible. See [docs/ANDROID.md](docs/ANDROID.m
 5. **Money, Costs:** add water, electricity, labour and other costs as you pay them.
 6. **Money, Butchery:** each time you take birds to the butchery, record how many.
 7. **Money, Sales:** as the butchery sells birds, record the birds sold and the money received. Choose "Dressed" for butchery sales or "Live" for birds sold straight from the farm.
-8. **Home** shows progress at any time. Use **More** to download Excel or PDF.
+8. **Home** shows progress at any time, and the harvest window bar shows when the birds are ready to sell.
+9. When all the birds are sold, tap **Close batch** on Home. The records lock, and you can still compare the batch and download Excel or PDF. Use **Reopen batch** if you need to fix something. Use **More** to download Excel or PDF.
 
 To fix a mistake, tap **Edit** on any entry, change it and save. Batch details (name, date, chicks, price, bag size) can be edited from **More**. To compare batches, open **Home** and choose **Compare**.
 

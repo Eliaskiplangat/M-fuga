@@ -157,3 +157,11 @@ input:focus,select:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px
 .legend span.c::before{border-top-color:var(--c)}
 .link.edit{color:var(--g)}
 .langbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+
+/* harvest window */
+.hw{position:relative;height:14px;background:var(--surface-2);border-radius:7px;overflow:hidden;margin:10px 0 4px}
+.hw .win{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--g) 30%,transparent)}
+.hw .fill{position:absolute;top:0;bottom:0;left:0;background:var(--g);border-radius:7px;transition:width .6s ease}
+.hw .fill.late{background:var(--a)}
+.hwl{position:relative;height:20px;font-size:.72rem;color:var(--mut)}
+.hwl span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}

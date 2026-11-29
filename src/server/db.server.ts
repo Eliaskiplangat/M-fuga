@@ -23,6 +23,8 @@ export async function db() {
     ])
     // Added later for feed conversion ratio. Fails harmlessly if the column already exists.
     await c.execute('ALTER TABLE batches ADD COLUMN bag_kg REAL DEFAULT 50').catch(() => {})
+    // Date the batch was closed (empty while the batch is still open)
+    await c.execute('ALTER TABLE batches ADD COLUMN closed_at TEXT').catch(() => {})
   })()
   await ready
   return c

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { compareData, createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me, updateBatch, updateEntry } from '../api'
+import { closeBatch, compareData, createBatch, deleteBatch, deleteEntry, getBatch, listBatches, login, logout, me, reopenBatch, updateBatch, updateEntry } from '../api'
 import { CATS, GUIDE, SEC, SOLD_AS, VACC, ageDays, money, phasesOf, stats, type Batch, type Entry, type Field } from '../lib/calc'
 import { toExcel, toPdf } from '../lib/export'
 import { APP_NAME, APP_TAGLINE } from '../lib/brand'
@@ -173,7 +173,7 @@ function App() {
         <header className="top">
           <select aria-label={tr('Choose batch')} value={batch?.id ?? ''} onChange={e => navigate({ search: p => ({ ...p, b: e.target.value }) })}>
             {d.batches.length === 0 && <option value="">{tr('No batch yet')}</option>}
-            {d.batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {d.batches.map(b => <option key={b.id} value={b.id}>{b.name}{b.closed_at ? ` (${tr('closed')})` : ''}</option>)}
           </select>
           <button className="btn sm" onClick={() => setAdding(true)}>{tr('+ Batch')}</button>
         </header>
@@ -336,6 +336,7 @@ function VaccList({ b, es, all }: { b: Batch; es: Entry[]; all?: boolean }) {
   if (!items.length) return <p className="mut">{tr('Nothing due in the next 3 days.')}</p>
   const text = (i: (typeof items)[number]) =>
     i.st === 'done' ? tr('Given {date}', { date: i.rec!.date })
+    : b.closed_at ? tr('Not given')
     : i.st === 'overdue' ? tr(i.diff === -1 ? '{n} day overdue' : '{n} days overdue', { n: -i.diff })
     : i.st === 'today' ? tr('Due today')
     : i.st === 'soon' ? tr(i.diff === 1 ? 'Due in {n} day' : 'Due in {n} days', { n: i.diff })
@@ -347,13 +348,84 @@ function VaccList({ b, es, all }: { b: Batch; es: Entry[]; all?: boolean }) {
   return <div>{items.map(i => (
     <div className={`vrow ${i.st}`} key={i.name}>
       <div><b>{tr(i.name)}</b><small>{tr('Day {day}, {status}', { day: i.day, status: text(i) })}</small></div>
-      {i.st === 'done' ? <span className="chip">{tr('Done')}</span> : <button className="btn sm" disabled={busy} onClick={() => mark(i.name)}>{tr('Mark given')}</button>}
+      {i.st === 'done' ? <span className="chip">{tr('Done')}</span> : b.closed_at ? null : <button className="btn sm" disabled={busy} onClick={() => mark(i.name)}>{tr('Mark given')}</button>}
     </div>))}</div>
+}
+
+function HarvestCard({ day }: { day: number }) {
+  const MAX = 49
+  const late = day >= 42, ready = day >= 28
+  const msg = late ? tr('Day {n}. Past the day-42 target. Feed per kg gained usually gets worse now, so sell and close this batch soon.', { n: day })
+    : ready ? tr('Day {n}. Ready to sell. Aim to finish by day 42, {m} days left.', { n: day, m: 42 - day })
+    : tr('Day {n}. Birds can be sold from day 28, in {m} days.', { n: day, m: 28 - day })
+  return (
+    <div className={late ? 'card' : 'card'}>
+      <div className="sec-head" style={{ marginBottom: 4 }}>
+        <h2>{tr('Harvest window')}</h2>
+        <span className={late ? 'chip wait' : 'chip'}>{tr('Day {n}', { n: day })}</span>
+      </div>
+      <div className="hw" role="img" aria-label={msg}>
+        <div className="win" style={{ left: `${(28 / MAX) * 100}%`, width: `${(14 / MAX) * 100}%` }} />
+        <div className={`fill ${late ? 'late' : ''}`} style={{ width: `${Math.min(100, (day / MAX) * 100)}%` }} />
+      </div>
+      <div className="hwl" aria-hidden="true">
+        <span style={{ left: 0, transform: 'none' }}>0</span>
+        <span style={{ left: `${(28 / MAX) * 100}%` }}>{tr('Day {n}', { n: 28 })}</span>
+        <span style={{ left: `${(42 / MAX) * 100}%` }}>{tr('Day {n}', { n: 42 })}</span>
+      </div>
+      <p style={{ margin: 0 }}>{msg}</p>
+    </div>
+  )
+}
+
+function CloseCard({ b, es }: { b: Batch; es: Entry[] }) {
+  const { run, err, busy } = useAction()
+  const [open, setOpen] = useState(false)
+  const s = stats(b, es)
+  const done = s.alive <= 0 && s.atButchery <= 0 && s.sold > 0
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const date = String(new FormData(e.currentTarget).get('date'))
+    run(async () => { await closeBatch({ data: { id: b.id, date } }); toast(tr('Batch closed')); setOpen(false) })
+  }
+  return (
+    <div className="card">
+      {done && <div className="warn">{tr('All birds are sold. Close this batch to lock the final results.')}</div>}
+      <div className="sec-head" style={{ marginBottom: open ? 8 : 0 }}>
+        <h2>{tr('Close this batch')}</h2>
+        <button className={`btn sm ${done ? 'primary' : ''}`} onClick={() => setOpen(o => !o)} aria-expanded={open}>{tr(open ? 'Cancel' : 'Close batch')}</button>
+      </div>
+      <div className={`collapse ${open ? 'open' : ''}`}><div>
+        <form onSubmit={submit}>
+          <p className="mut">{tr('Closing locks the records so the final results cannot change by accident. You can reopen the batch later.')}</p>
+          {(s.alive > 0 || s.atButchery > 0) && <div className="warn">{tr('Still on the farm: {n} birds. Still at the butchery: {m} birds.', { n: s.alive, m: s.atButchery })}</div>}
+          <label>{tr('Date closed')}<input name="date" type="date" defaultValue={today()} min={b.date} required /></label>
+          {err && <p className="err" style={{ marginTop: 10 }}>{tr(err)}</p>}
+          <button className="btn primary block" style={{ marginTop: 12 }} disabled={busy}>{tr('Confirm and close')}</button>
+        </form>
+      </div></div>
+    </div>
+  )
+}
+
+function ClosedCard({ b }: { b: Batch }) {
+  const { run, busy } = useAction()
+  return (
+    <div className="card">
+      <div className="sec-head" style={{ marginBottom: 6 }}>
+        <h2>{tr('Final results')}</h2>
+        <span className="chip">{tr('Closed on {date}', { date: b.closed_at! })}</span>
+      </div>
+      <p className="mut">{tr('This batch is closed. Reopen it to add or change records.')}</p>
+      <button className="btn sm" disabled={busy} onClick={() => confirm(tr('Reopen this batch?')) && run(async () => { await reopenBatch({ data: b.id }); toast(tr('Batch reopened')) })}>{tr('Reopen batch')}</button>
+    </div>
+  )
 }
 
 function Home({ b, es }: { b: Batch; es: Entry[] }) {
   const s = stats(b, es)
   const navigate = Route.useNavigate()
+  const closed = !!b.closed_at
   const bar = (l: string, v: number) => (
     <div className="bar"><span>{tr(l)}</span><div className="track"><i style={{ width: `${s.tot ? (v / s.tot) * 100 : 0}%` }} /></div><b>{money(v)}</b></div>
   )
@@ -372,11 +444,14 @@ function Home({ b, es }: { b: Batch; es: Entry[] }) {
   ]
   return (
     <>
-      <div className="hello"><h1>{b.name}</h1><small>{tr('Day {n}, started {date}, {p}-phase feeding', { n: ageDays(b), date: b.date, p: b.phases })}</small></div>
+      <div className="hello"><h1>{b.name}</h1><small>{closed
+        ? tr('Closed on {date} after {n} days', { date: b.closed_at!, n: ageDays(b) })
+        : tr('Day {n}, started {date}, {p}-phase feeding', { n: ageDays(b), date: b.date, p: b.phases })}</small></div>
       <div className="stats">{cells.map(([l, v, h, c]) => <div className="st" key={l}><small>{l}</small><b className={c}>{v}</b><i>{h}</i></div>)}</div>
+      {closed ? <ClosedCard b={b} /> : s.alive > 0 && <HarvestCard day={ageDays(b)} />}
       {s.mp > 5 && <div className="warn">{tr('Deaths are above 5% of chicks. Check brooding temperature, water and ventilation, and talk to a vet.')}</div>}
       <div className="two">
-        {s.alive > 0 && (
+        {!closed && s.alive > 0 && (
           <div className="card">
             <div className="sec-head"><h2>{tr('Vaccinations due')}</h2><AlertsButton /></div>
             <VaccList b={b} es={es} />
@@ -388,6 +463,7 @@ function Home({ b, es }: { b: Batch; es: Entry[] }) {
           {bar('Chicks', s.chickC)}{bar('Feed', s.feedC)}{bar('Medicine', s.medC)}{bar('Other', s.othC)}
         </div>
       </div>
+      {!closed && <CloseCard b={b} es={es} />}
     </>
   )
 }
@@ -511,7 +587,8 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
   const { run, err, busy } = useAction()
   const online = useOnline()
   const rows = es.filter(e => e.kind === kind).sort((p, q) => q.date.localeCompare(p.date))
-  const [open, setOpen] = useState(rows.length === 0)
+  const locked = !!b.closed_at
+  const [open, setOpen] = useState(rows.length === 0 && !locked)
   const [editing, setEditing] = useState<Entry | null>(null)
 
   const startEdit = (e: Entry) => {
@@ -561,6 +638,7 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
 
   return (
     <>
+      {locked && <div className="warn">{tr('This batch is closed. Reopen it to add or change records.')}</div>}
       {kind === 'weight' && <GrowthCard title={tr('Growth')} lines={[{ name: tr('Your birds (kg)'), color: 'var(--g)', pts: weightPts(b, es) }]} hint={tr('Weigh about 20 birds once a week and enter the average. Days are along the bottom.')} />}
       {(kind === 'slaughter' || kind === 'sale') && <Tally b={b} es={es} />}
       {kind === 'vacc' && (
@@ -571,7 +649,7 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
       <div className="card" id="entry-form">
         <div className="sec-head">
           <h2>{tr(c.t)}{rows.length > 0 && <small style={{ fontWeight: 400 }}> ({rows.length})</small>}{editing && <> <span className="chip wait">{tr('Editing an entry')}</span></>}</h2>
-          <button className="btn primary sm" onClick={() => (open ? stopEdit() : setOpen(true))} aria-expanded={open}>{tr(open ? 'Close' : '+ Add')}</button>
+          {!locked && <button className="btn primary sm" onClick={() => (open ? stopEdit() : setOpen(true))} aria-expanded={open}>{tr(open ? 'Close' : '+ Add')}</button>}
         </div>
         <div className={`collapse ${open ? 'open' : ''}`}><div>
           <form key={editing?.id ?? 'new'} onSubmit={submit} style={{ paddingBottom: 14 }}>
@@ -591,7 +669,7 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
             </div>
           </form>
         </div></div>
-        {rows.length === 0 && !open && <div className="empty">{tr('Nothing recorded yet. Tap + Add to start.')}</div>}
+        {rows.length === 0 && !open && !locked && <div className="empty">{tr('Nothing recorded yet. Tap + Add to start.')}</div>}
         {rows.map(e => {
           const [t, sub, amt] = c.row(e)
           return (
@@ -600,8 +678,8 @@ function Section({ b, es, kind }: { b: Batch; es: Entry[]; kind: string }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 {e.pending && <span className="chip wait">{tr('Waiting to upload')}</span>}
                 <span className="amt">{amt}</span>
-                <button className="link edit" disabled={!online && !e.pending} onClick={() => startEdit(e)}>{tr('Edit')}</button>
-                <button className="link" disabled={!online && !e.pending} onClick={() => del(e)}>{tr('Delete')}</button>
+                {!locked && <button className="link edit" disabled={!online && !e.pending} onClick={() => startEdit(e)}>{tr('Edit')}</button>}
+                {!locked && <button className="link" disabled={!online && !e.pending} onClick={() => del(e)}>{tr('Delete')}</button>}
               </div>
             </div>
           )

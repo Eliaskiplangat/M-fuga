@@ -7,7 +7,7 @@ import { tr } from './i18n'
 const summary = (b: Batch, es: Entry[]) => {
   const s = stats(b, es)
   return [
-    ['Batch', b.name], ['Arrival date', b.date], ['Age (days)', ageDays(b)], ['Chicks in', b.chicks],
+    ['Batch', b.name], ['Arrival date', b.date], ['Closed on', b.closed_at || 'still open'], ['Age (days)', ageDays(b)], ['Chicks in', b.chicks],
     ['Price per chick', b.price], ['Feeding programme', `${b.phases}-phase`], ['Total deaths', s.dead],
     ['Mortality %', s.mp.toFixed(1)], ['Birds slaughtered', s.slaughtered], ['Birds sold from butchery', s.dressedSold], ['Birds sold live', s.liveSold], ['Still at butchery', s.atButchery], ['Average money per bird sold', Math.round(s.avgBird)], ['Feed bags used', s.bags], ['Bag size (kg)', b.bag_kg || 50],
     ['Chick cost', s.chickC], ['Feed cost', s.feedC], ['Medicine and vaccine cost', s.medC], ['Other costs', s.othC],

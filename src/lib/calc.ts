@@ -1,6 +1,6 @@
 import { tr } from './i18n'
 
-export type Batch = { id: string; name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number }
+export type Batch = { id: string; name: string; date: string; chicks: number; price: number; phases: number; bag_kg: number; closed_at?: string | null }
 export type Entry = { id: string; batch_id: string; kind: string; date: string; label: string; qty: number; amount: number; note: string; by: string; pending?: boolean }
 export type Field = { k: 'date' | 'label' | 'qty' | 'amount' | 'note'; l: string; t: 'date' | 'number' | 'text' | 'phase' | 'cat' | 'vacc' | 'sold' }
 
@@ -24,7 +24,8 @@ export const VACC = [
 export const GUIDE: [number, number][] = [[0, 0.04], [7, 0.19], [14, 0.48], [21, 0.95], [28, 1.55], [35, 2.25], [42, 2.95]]
 
 export const money = (n: number) => 'KSh ' + Math.round(n).toLocaleString()
-export const ageDays = (b: Batch) => Math.max(0, Math.floor((Date.now() - new Date(b.date).getTime()) / 864e5))
+// A closed batch stops ageing on the day it was closed
+export const ageDays = (b: Batch) => Math.max(0, Math.floor(((b.closed_at ? new Date(b.closed_at).getTime() : Date.now()) - new Date(b.date).getTime()) / 864e5))
 
 export const SEC: Record<string, { t: string; req: 'label' | 'qty' | 'amount'; f: Field[]; row: (e: Entry) => [string, string, string] }> = {
   feed: { t: 'Feed', req: 'qty', f: [
@@ -82,6 +83,7 @@ export function stats(b: Batch, es: Entry[]) {
 
 export type Reminder = { name: string; day: number; diff: number; status: 'overdue' | 'today' | 'soon' }
 export function reminders(b: Batch, es: Entry[]): Reminder[] {
+  if (b.closed_at) return []
   const age = ageDays(b)
   const done = new Set(es.filter(e => e.kind === 'vacc').map(e => e.label))
   return VACC.filter(v => !done.has(v.name) && v.day - age <= 3).map(v => ({

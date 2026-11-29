@@ -4,6 +4,14 @@ import { codeOk, currentUser, endSession, requireUser, startSession } from './se
 import { KINDS, type Batch, type Entry } from './lib/calc'
 
 const uid = () => crypto.randomUUID()
+async function assertOpen(batchId: string) {
+  const r = await (await db()).execute({ sql: 'SELECT closed_at FROM batches WHERE id=?', args: [batchId] })
+  if (r.rows[0]?.closed_at) throw new Error('This batch is closed.')
+}
+async function assertEntryOpen(entryId: string) {
+  const r = await (await db()).execute({ sql: 'SELECT batch_id FROM entries WHERE id=?', args: [entryId] })
+  if (r.rows[0]?.batch_id) await assertOpen(String(r.rows[0].batch_id))
+}
 const plain = <T,>(rows: unknown[]) => rows.map(r => ({ ...(r as object) })) as T[]
 
 export const me = createServerFn({ method: 'GET' }).handler(async () => currentUser())
@@ -65,6 +73,7 @@ export const addEntry = createServerFn({ method: 'POST' })
   .handler(async ({ data: d }) => {
     const user = requireUser()
     if (!(KINDS as readonly string[]).includes(d.kind)) throw new Error('Unknown record type.')
+    await assertOpen(d.batch_id)
     await (await db()).execute({
       sql: 'INSERT INTO entries(id,batch_id,kind,date,label,qty,amount,note,by) VALUES(?,?,?,?,?,?,?,?,?)',
       args: [uid(), d.batch_id, d.kind, d.date, d.label ?? '', Number(d.qty) || 0, Number(d.amount) || 0, d.note ?? '', user],
@@ -75,6 +84,7 @@ export const deleteEntry = createServerFn({ method: 'POST' })
   .validator((id: string) => id)
   .handler(async ({ data: id }) => {
     requireUser()
+    await assertEntryOpen(id)
     await (await db()).execute({ sql: 'DELETE FROM entries WHERE id=?', args: [id] })
   })
 
@@ -82,6 +92,7 @@ export const updateEntry = createServerFn({ method: 'POST' })
   .validator((d: { id: string; date: string; label: string; qty: number; amount: number; note: string }) => d)
   .handler(async ({ data: d }) => {
     requireUser()
+    await assertEntryOpen(d.id)
     await (await db()).execute({
       sql: 'UPDATE entries SET date=?,label=?,qty=?,amount=?,note=? WHERE id=?',
       args: [d.date, d.label ?? '', Number(d.qty) || 0, Number(d.amount) || 0, d.note ?? '', d.id],
@@ -128,4 +139,18 @@ export const removePushSub = createServerFn({ method: 'POST' })
   .handler(async ({ data: endpoint }) => {
     requireUser()
     await (await db()).execute({ sql: 'DELETE FROM push_subs WHERE endpoint=?', args: [endpoint] })
+  })
+
+export const closeBatch = createServerFn({ method: 'POST' })
+  .validator((d: { id: string; date: string }) => d)
+  .handler(async ({ data: d }) => {
+    requireUser()
+    await (await db()).execute({ sql: 'UPDATE batches SET closed_at=? WHERE id=?', args: [d.date, d.id] })
+  })
+
+export const reopenBatch = createServerFn({ method: 'POST' })
+  .validator((id: string) => id)
+  .handler(async ({ data: id }) => {
+    requireUser()
+    await (await db()).execute({ sql: 'UPDATE batches SET closed_at=NULL WHERE id=?', args: [id] })
   })
